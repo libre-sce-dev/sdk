@@ -80,6 +80,30 @@ sscanf_l(const char *s, locale_t loc, const char *format, ...) {
 
 
 int
+vasprintf_l(char **strp, locale_t loc, const char *format, va_list args) {
+  return vasprintf(strp, format, args);
+}
+
+
+int
+vfprintf_l(FILE *f, locale_t loc, const char *format, va_list args) {
+  return vfprintf(f, format, args);
+}
+
+
+int
+vsnprintf_l(char *s, size_t n, locale_t loc, const char *format, va_list args) {
+  return vsnprintf(s, n, format, args);
+}
+
+
+int
+vsscanf_l(const char *s, locale_t loc, const char *format, va_list args) {
+  return vsscanf(s, format, args);
+}
+
+
+int
 strcoll_l(const char *s1, const char *s2, locale_t loc) {
   return strcoll(s1, s2);
 }

@@ -371,6 +371,18 @@ getprotobyname(const char *name) {
 }
 
 
+struct protoent*
+getprotobynumber(int proto) {
+  for(struct protoent *p=protocols; p->p_name; p++) {
+    if(p->p_proto == proto) {
+      return p;
+    }
+  }
+
+  return 0;
+}
+
+
 int
 getnameinfo(const struct sockaddr *sa, socklen_t salen, char *hostname,
 	    size_t hostlen, char *servname, size_t servlen, int flags) {

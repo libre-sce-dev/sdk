@@ -41,7 +41,7 @@ same paths as in the original. Everything else is our own code:
 | Folder | Contents |
 | --- | --- |
 | `libc/` | our own code for all platforms |
-| `libc/ps4/` | our own code for the PS4 only |
+| `libc/ps4/`, `libc/ps5/` | our own code for one console only |
 | `libc/<platform>/` | our own code for one platform, or a link to that of another |
 | `libc/include/` | stand-ins for private headers of the other projects |
 | `libc/<project>-<version>/` | imported code |

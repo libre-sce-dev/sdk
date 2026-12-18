@@ -84,11 +84,14 @@ SRCS += freebsd-11.4/lib/libc/amd64/gen/_setjmp.S \
         freebsd-11.4/lib/libc/gen/termios.c \
         freebsd-11.4/lib/libc/gen/times.c \
         freebsd-11.4/lib/libc/gen/ttyname.c \
+        freebsd-11.4/lib/libc/gen/valloc.c \
         freebsd-11.4/lib/libc/locale/ctype.c \
         freebsd-11.4/lib/libc/locale/mbsnrtowcs.c \
         freebsd-11.4/lib/libc/locale/wcsnrtombs.c \
         freebsd-11.4/lib/libc/net/if_indextoname.c \
+        freebsd-11.4/lib/libc/net/if_nameindex.c \
         freebsd-11.4/lib/libc/net/if_nametoindex.c \
+        freebsd-11.4/lib/libc/net/sockatmark.c \
         freebsd-11.4/lib/libc/regex/regcomp.c \
         freebsd-11.4/lib/libc/regex/regerror.c \
         freebsd-11.4/lib/libc/regex/regexec.c \
@@ -118,6 +121,7 @@ SRCS += freebsd-11.4/lib/libc/amd64/gen/_setjmp.S \
         freebsd-11.4/lib/libc/string/strcasestr.c \
         freebsd-11.4/lib/libc/string/strchrnul.c \
         freebsd-11.4/lib/libc/string/strsignal.c \
+        freebsd-11.4/lib/libc/string/swab.c \
         freebsd-11.4/lib/libc/string/wcsdup.c \
         freebsd-11.4/lib/libc/sys/futimens.c \
         freebsd-11.4/lib/libc/sys/utimensat.c \
@@ -138,8 +142,12 @@ ifeq ($(CONSOLE),ps4)
 SRCS += freebsd-9.3/lib/libc/locale/wctype.c
 endif
 
+# The headers of the PS4 do not declare the last three
 ifeq ($(CONSOLE),ps5)
-SRCS += freebsd-11.4/lib/libc/locale/wctype.c
+SRCS += freebsd-11.4/lib/libc/locale/wctype.c \
+        freebsd-11.4/lib/libc/string/timingsafe_bcmp.c \
+        freebsd-11.4/lib/libc/string/timingsafe_memcmp.c \
+        freebsd-11.4/sys/libkern/explicit_bzero.c
 endif
 
 # Payloads have no thread-local storage, so clang emulates it
