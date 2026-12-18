@@ -18,7 +18,7 @@
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 
 if [ -x "$(command -v "${LLVM_CONFIG}")" ]; then
-    LLVM_CONFIG="$(readlink -f "$LLVM_CONFIG")"
+    LLVM_CONFIG="$(readlink -f "$(command -v "${LLVM_CONFIG}")")"
     if [ "$LLVM_CONFIG" != "$SCRIPT_PATH" ]; then
         exec "${LLVM_CONFIG}" "$@"
     fi
