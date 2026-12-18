@@ -1,0 +1,21 @@
+libSceVideodec2/libSceVideodec2 {
+  global:
+    sceVideodec2AllocateComputeQueue;
+    sceVideodec2CreateDecoder;
+    sceVideodec2CreateDecoderBid;
+    sceVideodec2CreateHevcDecoder;
+    sceVideodec2Decode;
+    sceVideodec2DeleteDecoder;
+    sceVideodec2Flush;
+    sceVideodec2GetAvcPictureInfo;
+    sceVideodec2GetHevcPictureInfo;
+    sceVideodec2GetPictureInfo;
+    sceVideodec2GetVp9PictureInfo;
+    sceVideodec2MapDirectMemory;
+    sceVideodec2MapMemory;
+    sceVideodec2QueryComputeMemoryInfo;
+    sceVideodec2QueryDecoderMemoryInfo;
+    sceVideodec2QueryHevcDecoderMemoryInfo;
+    sceVideodec2ReleaseComputeQueue;
+    sceVideodec2Reset;
+};

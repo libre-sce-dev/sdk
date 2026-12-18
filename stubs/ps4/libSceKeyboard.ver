@@ -1,0 +1,29 @@
+libSceKeyboard/libSceDbgKeyboard {
+  global:
+    sceDbgKeyboardClose;
+    sceDbgKeyboardGetKey2Char;
+    sceDbgKeyboardInit;
+    sceDbgKeyboardOpen;
+    sceDbgKeyboardRead;
+    sceDbgKeyboardReadState;
+};
+
+libSceKeyboard/libSceKeyboard {
+  global:
+    sceKeyboardClose;
+    sceKeyboardConnectPort;
+    sceKeyboardDebugGetDeviceId;
+    sceKeyboardDeviceOpen;
+    sceKeyboardDisconnectDevice;
+    sceKeyboardDisconnectPort;
+    sceKeyboardGetConnection;
+    sceKeyboardGetDeviceInfo;
+    sceKeyboardGetKey2Char;
+    sceKeyboardInit;
+    sceKeyboardMbusInit;
+    sceKeyboardOpen;
+    sceKeyboardRead;
+    sceKeyboardReadState;
+    sceKeyboardSetProcessFocus;
+    sceKeyboardSetProcessPrivilege;
+};

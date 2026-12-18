@@ -1,0 +1,17 @@
+libSceMouse/libSceMouse {
+  global:
+    sceMouseClose;
+    sceMouseConnectPort;
+    sceMouseDebugGetDeviceId;
+    sceMouseDeviceOpen;
+    sceMouseDisconnectDevice;
+    sceMouseDisconnectPort;
+    sceMouseGetDeviceInfo;
+    sceMouseInit;
+    sceMouseMbusInit;
+    sceMouseOpen;
+    sceMouseRead;
+    sceMouseSetHandType;
+    sceMouseSetPointerSpeed;
+    sceMouseSetProcessPrivilege;
+};

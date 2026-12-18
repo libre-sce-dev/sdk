@@ -1,0 +1,90 @@
+libSceAudioOut/libSceAudioDeviceControl {
+  global:
+    sceAudioDeviceControlGet;
+    sceAudioDeviceControlSet;
+};
+
+libSceAudioOut/libSceAudioOut {
+  global:
+    sceAudioOutA3dControl;
+    sceAudioOutA3dExit;
+    sceAudioOutA3dInit;
+    sceAudioOutAttachToApplicationByPid;
+    sceAudioOutChangeAppModuleState;
+    sceAudioOutClose;
+    sceAudioOutDetachFromApplicationByPid;
+    sceAudioOutExConfigureOutputMode;
+    sceAudioOutExGetSystemInfo;
+    sceAudioOutExPtClose;
+    sceAudioOutExPtGetLastOutputTime;
+    sceAudioOutExPtOpen;
+    sceAudioOutExSystemInfoIsSupportedAudioOutExMode;
+    sceAudioOutGetFocusEnablePid;
+    sceAudioOutGetHandleStatusInfo;
+    sceAudioOutGetInfo;
+    sceAudioOutGetInfoOpenNum;
+    sceAudioOutGetLastOutputTime;
+    sceAudioOutGetPortState;
+    sceAudioOutGetSimulatedBusUsableStatusByBusType;
+    sceAudioOutGetSimulatedHandleStatusInfo;
+    sceAudioOutGetSimulatedHandleStatusInfo2;
+    sceAudioOutGetSparkVss;
+    sceAudioOutGetSystemState;
+    sceAudioOutInit;
+    sceAudioOutInitIpmiGetSession;
+    sceAudioOutMasteringGetState;
+    sceAudioOutMasteringInit;
+    sceAudioOutMasteringSetParam;
+    sceAudioOutMasteringTerm;
+    sceAudioOutMbusInit;
+    sceAudioOutOpen;
+    sceAudioOutOpenEx;
+    sceAudioOutOutput;
+    sceAudioOutOutputs;
+    sceAudioOutPtClose;
+    sceAudioOutPtGetLastOutputTime;
+    sceAudioOutPtOpen;
+    sceAudioOutSetConnections;
+    sceAudioOutSetConnectionsForUser;
+    sceAudioOutSetDevConnection;
+    sceAudioOutSetHeadphoneOutMode;
+    sceAudioOutSetJediJackVolume;
+    sceAudioOutSetJediSpkVolume;
+    sceAudioOutSetMainOutput;
+    sceAudioOutSetMixLevelPadSpk;
+    sceAudioOutSetMorpheusParam;
+    sceAudioOutSetMorpheusWorkingMode;
+    sceAudioOutSetPortConnections;
+    sceAudioOutSetPortStatuses;
+    sceAudioOutSetRecMode;
+    sceAudioOutSetSparkParam;
+    sceAudioOutSetUsbVolume;
+    sceAudioOutSetVolume;
+    sceAudioOutSetVolumeDown;
+    sceAudioOutStartAuxBroadcast;
+    sceAudioOutStartSharePlay;
+    sceAudioOutStopAuxBroadcast;
+    sceAudioOutStopSharePlay;
+    sceAudioOutSuspendResume;
+    sceAudioOutSysConfigureOutputMode;
+    sceAudioOutSysGetHdmiMonitorInfo;
+    sceAudioOutSysGetSystemInfo;
+    sceAudioOutSysHdmiMonitorInfoIsSupportedAudioOutMode;
+    sceAudioOutSystemControlGet;
+    sceAudioOutSystemControlSet;
+};
+
+libSceAudioOut/libSceAudioOutDeviceService {
+  global:
+    sceAudioOutDeviceIdOpen;
+};
+
+libSceAudioOut/libSceAudioOutSparkControl {
+  global:
+    sceAudioOutSparkControlSetEqCoef;
+};
+
+libSceAudioOut/libSceDbgAudioOut {
+  global:
+    sceAudioOutSetSystemDebugState;
+};

@@ -1,0 +1,24 @@
+libSceCommonDialog/libSceCommonDialog {
+  global:
+    _ZN3sce16CommonDialogUtil12getSelfAppIdEv;
+    _ZN3sce16CommonDialogUtil6Client11closeModuleEv;
+    _ZN3sce16CommonDialogUtil6Client11updateStateEv;
+    _ZN3sce16CommonDialogUtil6Client13openCmnDialogEiPvm;
+    _ZN3sce16CommonDialogUtil6Client15launchCmnDialogEv;
+    _ZN3sce16CommonDialogUtil6Client7getModeEv;
+    _ZN3sce16CommonDialogUtil6ClientD0Ev;
+    _ZN3sce16CommonDialogUtil6ClientD1Ev;
+    _ZN3sce16CommonDialogUtil6ClientD2Ev;
+    _ZNK3sce16CommonDialogUtil6Client10isCloseReqEv;
+    _ZNK3sce16CommonDialogUtil6Client11getErrorValEv;
+    _ZNK3sce16CommonDialogUtil6Client13getFinishDataEPvm;
+    _ZNK3sce16CommonDialogUtil6Client14getClientStateEv;
+    _ZNK3sce16CommonDialogUtil6Client19isInitializedStatusEv;
+    _ZNK3sce16CommonDialogUtil6Client8getAppIdEv;
+    _ZNK3sce16CommonDialogUtil6Client8isFinishEv;
+    _ZNK3sce16CommonDialogUtil6Client9getExecIdEv;
+    _ZNK3sce16CommonDialogUtil6Client9getResultEv;
+    _ZTVN3sce16CommonDialogUtil6ClientE;
+    sceCommonDialogInitialize;
+    sceCommonDialogIsUsed;
+};

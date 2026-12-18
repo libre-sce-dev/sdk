@@ -1,0 +1,12 @@
+libSceAudiodec/libSceAudiodec {
+  global:
+    sceAudiodecClearContext;
+    sceAudiodecCreateDecoder;
+    sceAudiodecDecode;
+    sceAudiodecDecode2;
+    sceAudiodecDecode2WithPriority;
+    sceAudiodecDecodeWithPriority;
+    sceAudiodecDeleteDecoder;
+    sceAudiodecInitLibrary;
+    sceAudiodecTermLibrary;
+};

@@ -1,0 +1,18 @@
+libSceImeDialog/libSceImeDialog {
+  global:
+    sceImeDialogAbort;
+    sceImeDialogForTestFunction;
+    sceImeDialogForceClose;
+    sceImeDialogGetCurrentStarState;
+    sceImeDialogGetPanelPositionAndForm;
+    sceImeDialogGetPanelSize;
+    sceImeDialogGetPanelSizeExtended;
+    sceImeDialogGetResult;
+    sceImeDialogGetStatus;
+    sceImeDialogInit;
+    sceImeDialogInitInternal;
+    sceImeDialogInitInternal2;
+    sceImeDialogInitInternal3;
+    sceImeDialogSetPanelPosition;
+    sceImeDialogTerm;
+};
