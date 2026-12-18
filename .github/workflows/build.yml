@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ps4-homebrew, ps5-homebrew, ps4-payload, ps5-payload]
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Install prerequisites
+      run: |
+        wget https://apt.llvm.org/llvm.sh
+        sudo bash llvm.sh 21
+        sudo apt install -y cmake meson
+
+    - name: Build SDK and samples
+      run: ./ci.sh ${{ matrix.platform }}
+      env:
+        DESTDIR: ${{ runner.temp }}/${{ matrix.platform }}-sdk
+        LLVM_CONFIG: llvm-config-21
+
+    - name: Bundle SDK
+      run: tar czf ${{ matrix.platform }}-sdk.tar.gz -C ${{ runner.temp }} ${{ matrix.platform }}-sdk
+
+    - name: Upload SDK
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.platform }}-sdk
+        path: ${{ matrix.platform }}-sdk.tar.gz
+        if-no-files-found: error

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 John Törnblom
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the
+# Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+'''
+Generate a GP5 file for PlayStation 5 homebrew.
+'''
+
+import argparse
+import os
+import posixpath
+import sys
+from datetime import datetime
+from string import Template
+from xml.sax.saxutils import quoteattr
+
+DESCRIPTION = '''
+Generate a GP5 file for PlayStation 5 homebrew.
+
+A FILE is put in the package at the path given. A DIR adds every file in
+it and its subdirectories, but hidden ones and editor backups (a name
+that starts with a dot or ends with a tilde), at their paths under DIR.
+After -C SRCDIR, FILE and DIR are read from SRCDIR (src_path), and are
+put in the package at their paths relative to it (dst_path), as tar -C
+does; the GP5 file itself is never added.
+'''
+
+tmpl = Template("""\
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<psproject fmt="gp5" version="1000">
+  <volume>
+    <volume_type>prospero_app</volume_type>
+    <package${content_id}
+             passcode="00000000000000000000000000000000"
+             c_date="${timestamp}" />
+    <chunk_info chunk_count="1" scenario_count="1">
+      <chunks>
+        <chunk id="0" label="Chunk #0" />
+      </chunks>
+      <scenarios default_id="0">
+        <scenario id="0" type="playmode" initial_chunk_count="1"
+                  label="Scenario #0">0</scenario>
+      </scenarios>
+    </chunk_info>
+  </volume>
+  <files>
+    ${files}
+  </files>
+</psproject>
+""")
+
+
+def normalize_path(path):
+    return path.replace("\\", "/")
+
+
+def hidden(name):
+    return name.startswith(".") or name.endswith("~")
+
+
+def package_files(items, output):
+    '''The (target path, source path) of each file in items, which are (SRCDIR or None, FILE or DIR) pairs.'''
+    skip = os.path.realpath(output)
+    files = {}
+
+    def add(targ, orig):
+        targ = posixpath.normpath(normalize_path(targ))
+        if targ in (".", "") or targ == ".." or targ.startswith("../") or targ.startswith("/"):
+            sys.exit(f"{orig}: not a path in the package: {targ}")
+        if os.path.realpath(orig) != skip:
+            files.setdefault(targ, posixpath.normpath(normalize_path(orig)))
+
+    for srcdir, path in items:
+        orig = os.path.join(srcdir, path) if srcdir is not None else path
+        if not os.path.isdir(orig):
+            if not os.path.isfile(orig):
+                sys.exit(f"{orig}: no such file or directory")
+            add(path, orig)
+            continue
+
+        for root, dirnames, filenames in os.walk(orig):
+            dirnames[:] = sorted(d for d in dirnames if not hidden(d))
+            rel = os.path.relpath(root, orig)
+            for name in sorted(filenames):
+                if hidden(name):
+                    continue
+                targ = name if rel == "." else os.path.join(rel, name)
+                add(os.path.join(path, targ), os.path.join(root, name))
+
+    return list(files.items())
+
+
+def parse_args():
+    '''The parsed arguments, and the (target path, source path) of each file to include.'''
+    parser = argparse.ArgumentParser(description=DESCRIPTION.strip(),
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    parser.add_argument("-c", "--content-id", metavar="ID", type=str,
+                        help="assign the content id attribute to ID "
+                        "(default: the contentId of sce_sys/param.json)")
+
+    parser.add_argument("-o", "--output", metavar="PATH", type=str,
+                        default="/dev/stdout",
+                        help="output the GP5 file to PATH (default: /dev/stdout)")
+
+    parser.add_argument("-C", "--directory", metavar="SRCDIR", type=str,
+                        help="read the FILEs and DIRs that follow from SRCDIR")
+
+    parser.add_argument("files", metavar="FILE|DIR", type=str, nargs="+",
+                        help="include FILE, or the files in DIR, in package")
+
+    # -C applies to the FILEs and DIRs after it, so argparse cannot pair them
+    items = []
+    srcdir = None
+    argv = []
+    rest = iter(sys.argv[1:])
+    for arg in rest:
+        if arg in ("-C", "--directory"):
+            srcdir = next(rest, None)
+            if srcdir is None:
+                parser.error(f"argument {arg}: expected one argument")
+        elif arg.startswith("--directory="):
+            srcdir = arg.split("=", 1)[1]
+        elif arg.startswith("-C") and len(arg) > 2:
+            srcdir = arg[2:]
+        else:
+            argv.append(arg)
+            if not arg.startswith("-") and (len(argv) < 2 or argv[-2] not in
+                                            ("-c", "--content-id", "-o", "--output")):
+                items.append((srcdir, arg))
+
+    args = parser.parse_args(argv)
+
+    files = package_files(items, args.output)
+    if not files:
+        parser.error("no files to include")
+
+    return args, files
+
+
+def main():
+    args, package = parse_args()
+
+    files = [f"<file dst_path={quoteattr(targ)} src_path={quoteattr(orig)} />"
+             for targ, orig in package]
+
+    text = tmpl.substitute(
+        timestamp=datetime.now().isoformat(" ", timespec="seconds"),
+        content_id=f" content_id={quoteattr(args.content_id)}" if args.content_id else "",
+        files="\n    ".join(files))
+    try:
+        with open(args.output, "w", encoding="utf-8") as output:
+            output.write(text + "\n")
+    except OSError as err:
+        sys.exit(f"{args.output}: {err.strerror}")
+
+
+if __name__ == "__main__":
+    main()

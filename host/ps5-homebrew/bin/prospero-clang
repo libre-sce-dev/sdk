@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+#   Copyright (C) 2026 John Törnblom
+#
+# This file is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not see
+# <http://www.gnu.org/licenses/>.
+
+SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+LLVM_BINDIR="$("${SCRIPT_DIR}/prospero-llvm-config" --bindir)" || exit 1
+
+# prospero-clang++ is a link to this script
+case "${SCRIPT_NAME}" in
+    *clang++*)
+        CXX="++"
+        LIBS_CXX="-lc++ -lc++abi -lunwind -lclang_rt.builtins";;
+    *)
+        CXX=""
+        LIBS_CXX="";;
+esac
+
+LIBS_C="-lc"
+LIBS_DEPS="-lkernel -lSceLibcInternal -lSceSysmodule -lSceNet"
+LIBS_PATHS=("-L${SCRIPT_DIR}/../target/lib" "-L${SCRIPT_DIR}/../target/usr/lib")
+INPUT=""
+
+for ARG in "$@"; do
+    case "${ARG}" in
+        -nostdlib|-nodefaultlibs|-r)
+            LIBS_CXX=""
+            LIBS_C=""
+            LIBS_DEPS="";;
+        -nostdlibc)
+            LIBS_C=""
+            LIBS_DEPS="";;
+        -nostdlib++)
+            LIBS_CXX="";;
+        -?*);;
+        *)
+            INPUT="${ARG}";;
+    esac
+done
+
+if [[ -z "${INPUT}" ]]; then
+    LIBS_CXX=""
+    LIBS_C=""
+    LIBS_DEPS=""
+fi
+
+# clang looks for the linker in PATH
+export PATH="${SCRIPT_DIR}:${PATH}"
+
+exec -a "${SCRIPT_NAME}" "${LLVM_BINDIR}/clang${CXX}" \
+     --config "${SCRIPT_DIR}/../toolchain/prospero-clang${CXX}.cfg" \
+     --start-no-unused-arguments ${LIBS_CXX} ${LIBS_C} --end-no-unused-arguments \
+     "$@" \
+     --start-no-unused-arguments ${LIBS_DEPS} "${LIBS_PATHS[@]}" --end-no-unused-arguments

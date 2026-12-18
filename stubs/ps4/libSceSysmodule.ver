@@ -1,0 +1,19 @@
+libSceSysmodule/libSceSysmodule {
+  global:
+    sceSysmoduleGetModuleHandleInternal;
+    sceSysmoduleGetModuleInfoForUnwind;
+    sceSysmoduleIsCalledFromSysModule;
+    sceSysmoduleIsCameraPreloaded;
+    sceSysmoduleIsLoaded;
+    sceSysmoduleIsLoadedInternal;
+    sceSysmoduleLoadModule;
+    sceSysmoduleLoadModuleByNameInternal;
+    sceSysmoduleLoadModuleInternal;
+    sceSysmoduleLoadModuleInternalWithArg;
+    sceSysmoduleMapLibcForLibkernel;
+    sceSysmodulePreloadModuleForLibkernel;
+    sceSysmoduleUnloadModule;
+    sceSysmoduleUnloadModuleByNameInternal;
+    sceSysmoduleUnloadModuleInternal;
+    sceSysmoduleUnloadModuleInternalWithArg;
+};

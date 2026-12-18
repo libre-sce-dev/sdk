@@ -1,0 +1,100 @@
+OUTPUT_FORMAT("elf64-x86-64")
+OUTPUT_ARCH(i386:x86-64)
+
+/* For PS5 shared libraries (PRX); prospero-elf2self expects these program headers, in this order */
+PHDRS {
+    text      PT_LOAD         FLAGS (0x1);
+    ro        PT_LOAD         FLAGS (0x4);
+    relro     PT_LOAD         FLAGS (0x6);
+    gnu_relro PT_GNU_RELRO    FLAGS (0x4);
+    data      PT_LOAD         FLAGS (0x6);
+    modparam  0x61000002      FLAGS (0x4);
+    dynamic   PT_DYNAMIC      FLAGS (0x6);
+    tls       PT_TLS          FLAGS (0x4);
+    eh_frame  PT_GNU_EH_FRAME FLAGS (0x4);
+    meta      PT_LOAD         FLAGS (0x4);
+}
+
+SECTIONS {
+    .text : ALIGN(CONSTANT(MAXPAGESIZE)) {
+        PROVIDE_HIDDEN(__image_base = .);
+        QUAD(0xcccccccccccccccc)
+        QUAD(0xcccccccccccccccc)
+        *(.text .text.*)
+        *(.plt .plt.*)
+    } : text
+
+    __lcxx_override : { *(__lcxx_override) } : text
+
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .eh_frame_hdr : {
+        PROVIDE_HIDDEN(__eh_frame_hdr_start = .);
+        KEEP(*(.eh_frame_hdr))
+        PROVIDE_HIDDEN(__eh_frame_hdr_end = .);
+    } : ro : eh_frame
+    .eh_frame : {
+        PROVIDE_HIDDEN(__eh_frame_start = .);
+        KEEP(*(.eh_frame))
+        PROVIDE_HIDDEN(__eh_frame_end = .);
+    } : ro
+    .gcc_except_table : { *(.gcc_except_table .gcc_except_table.*) } : ro
+    .rodata : { *(.rodata .rodata.*) } : ro
+    .dynstr : { *(.dynstr) } : ro
+
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .note.gnu.build-id : { KEEP(*(.note.gnu.build-id)) } : relro : gnu_relro
+    .data.rel.ro : { *(.data.rel.ro .data.rel.ro.*) } : relro : gnu_relro
+    .got : { *(.got) } : relro : gnu_relro
+    .got.plt : { *(.got.plt) } : relro : gnu_relro
+    .preinit_array : {
+        PROVIDE_HIDDEN(__preinit_array_start = .);
+        KEEP(*(.preinit_array))
+        PROVIDE_HIDDEN(__preinit_array_end = .);
+    } : relro : gnu_relro
+    .init_array : {
+        PROVIDE_HIDDEN(__init_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
+        KEEP(*(.init_array .ctors))
+        PROVIDE_HIDDEN(__init_array_end = .);
+    } : relro : gnu_relro
+    .fini_array : {
+        PROVIDE_HIDDEN(__fini_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.fini_array.*) SORT_BY_INIT_PRIORITY(.dtors.*)))
+        KEEP(*(.fini_array .dtors))
+        PROVIDE_HIDDEN(__fini_array_end = .);
+    } : relro : gnu_relro
+
+    .sce_module_param : ALIGN(8) {
+        QUAD(0x18)          /* size of these module parameters */
+        LONG(0x4942524F)    /* magic, "ORBI" */
+        LONG(0)             /* entry count */
+        LONG(0x07590001)    /* PS4 SDK version */
+        LONG(0x01000050)    /* PS5 SDK version */
+    } : relro : gnu_relro : modparam
+
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .dynamic : { *(.dynamic) } : data : dynamic
+    .data : { *(.data .data.*) } : data
+    .tdata : { *(.tdata .tdata.*) } : data : tls
+    .tbss : { *(.tbss .tbss.*) } : data : tls
+    PROVIDE_HIDDEN(__bss_start = .);
+    .bss : {
+        *(.bss .bss.*)
+        *(COMMON)
+    } : data
+
+    .dynsym : { *(.dynsym) } : meta
+    .rela.dyn : { *(.rela.dyn) } : meta
+    .rela.plt : { *(.rela.plt) } : meta
+    .gnu.version : { *(.gnu.version) } : meta
+    .gnu.version_d : { *(.gnu.version_d) } : meta
+    .gnu.version_r : { *(.gnu.version_r) } : meta
+
+    /DISCARD/ : {
+        *(.interp)
+        *(.note.gnu.property)
+        *(.note.GNU-stack)
+        *(.note.ABI-tag)
+        *(.comment)
+    }
+}

@@ -1,0 +1,5 @@
+libSceNotification/libSceNotification {
+  global:
+    sceNotificationSend;
+    sceNotificationSendById;
+};

@@ -1,0 +1,4 @@
+libSceRandom/libSceRandom {
+  global:
+    sceRandomGetRandomNumber;
+};

@@ -1,0 +1,42 @@
+/* Copyright (C) 2026 John Törnblom
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.  */
+
+#include <unistd.h>
+
+
+#define SYS_budget_set 571
+
+pid_t __sys_fork(void);
+
+
+// A child process must reset its budget before it can do much else.
+pid_t
+fork(void) {
+  pid_t pid;
+
+  if(!(pid=__sys_fork())) {
+    syscall(SYS_budget_set, 0);
+  }
+
+  return pid;
+}
+
+
+// The child of a real vfork() would return from here on the stack of its parent.
+pid_t
+vfork(void) {
+  return fork();
+}

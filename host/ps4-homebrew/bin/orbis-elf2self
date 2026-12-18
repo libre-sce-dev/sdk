@@ -1,0 +1,864 @@
+#!/usr/bin/env python3
+# Copyright (C) flatz
+# Copyright (C) 2026 John Törnblom
+#
+# Based on make_fself.py by flatz.
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the
+# Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+
+'''
+Convert an ELF file linked by orbis-ld to the format of the PS4, and fake sign it.
+'''
+
+import argparse
+import base64
+import hashlib
+import os
+import re
+import struct
+import sys
+from collections import namedtuple
+
+PAGE = 0x4000
+
+EHDR = struct.Struct("<16sHHIQQQIHHHHHH")
+PHDR = struct.Struct("<IIQQQQQQ")
+SHDR = struct.Struct("<IIQQQQIIQQ")
+SYM = struct.Struct("<IBBHQQ")
+RELA = struct.Struct("<QQq")
+DYN = struct.Struct("<qQ")
+
+ET_EXEC, ET_DYN, ET_SCE_EXEC = 2, 3, 0xFE00
+ET_SCE_EXEC_ASLR, ET_SCE_DYNAMIC = 0xFE10, 0xFE18
+EM_X86_64 = 62
+
+PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_NOTE, PT_TLS = 1, 2, 3, 4, 7
+PT_GNU_EH_FRAME = 0x6474E550
+PT_SCE_DYNLIBDATA = 0x61000000
+PT_SCE_PROCPARAM = 0x61000001
+PT_SCE_MODULE_PARAM = 0x61000002
+PT_SCE_RELRO = 0x61000010
+PT_SCE_COMMENT = 0x6FFFFF00
+PT_SCE_VERSION = 0x6FFFFF01
+PF_X, PF_W, PF_R = 1, 2, 4
+
+DT_NULL, DT_NEEDED, DT_PLTRELSZ, DT_PLTGOT, DT_HASH, DT_STRTAB, DT_SYMTAB = range(7)
+DT_RELA, DT_RELASZ, DT_RELAENT, DT_STRSZ, DT_SYMENT, DT_INIT, DT_FINI, DT_SONAME = range(7, 15)
+DT_PLTREL, DT_DEBUG, DT_TEXTREL, DT_JMPREL, DT_FLAGS = 20, 21, 22, 23, 30
+DF_TEXTREL = 4
+DT_SCE_EXPORT_LIB_ATTR = 0x61000017
+DT_SCE_HASHSZ = 0x6100003D
+DT_SCE_SYMTABSZ = 0x6100003F
+DT_SCE_FINGERPRINT = 0x61000007
+DT_SCE_ORIGINAL_FILENAME = 0x61000009
+DT_SCE_MODULE_INFO = 0x6100000D
+DT_SCE_NEEDED_MODULE = 0x6100000F
+DT_SCE_MODULE_ATTR = 0x61000011
+DT_SCE_EXPORT_LIB = 0x61000013
+DT_SCE_IMPORT_LIB = 0x61000015
+DT_SCE_IMPORT_LIB_ATTR = 0x61000019
+DT_SCE_HASH = 0x61000025
+DT_SCE_PLTGOT = 0x61000027
+DT_SCE_JMPREL = 0x61000029
+DT_SCE_PLTREL = 0x6100002B
+DT_SCE_PLTRELSZ = 0x6100002D
+DT_SCE_RELA = 0x6100002F
+DT_SCE_RELASZ = 0x61000031
+DT_SCE_RELAENT = 0x61000033
+DT_SCE_STRTAB = 0x61000035
+DT_SCE_STRSZ = 0x61000037
+DT_SCE_SYMTAB = 0x61000039
+DT_SCE_SYMENT = 0x6100003B
+
+SHT_NOBITS = 8
+SHF_ALLOC, SHF_TLS = 0x2, 0x400
+SHN_UNDEF = 0
+STB_WEAK = 2
+STT_SECTION, STT_TLS = 3, 6
+R_X86_64_64, R_X86_64_GLOB_DAT, R_X86_64_JUMP_SLOT = 1, 6, 7
+
+# Sections that only this tool reads, which the linker scripts put outside of the loaded image
+LINKER_TABLES = {".dynsym", ".rela.dyn", ".rela.plt", ".hash", ".gnu.hash",
+                 ".gnu.version", ".gnu.version_d", ".gnu.version_r"}
+
+# Symbols that every module has its own of
+PER_MODULE_SYMBOLS = {"_init", "_fini", "_start", "__dso_handle", "module_start", "module_stop"}
+
+MAIN_MODULE = "eboot"
+NID_SALT = bytes.fromhex("518d64a635ded8c1e6b039b1c3e55230")
+ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-"
+
+# The program headers of main.script and prx.script
+TEXT, RELRO, DATA, PARAM, DYNAMIC, TLS, EH_FRAME, META = range(8)
+LINKER_PHDR_TYPES = (PT_LOAD, PT_LOAD, PT_LOAD, None, PT_DYNAMIC, PT_TLS, PT_GNU_EH_FRAME, PT_LOAD)
+
+INTERP = b"/libexec/ld-elf.so.1\0"  # main.script puts it at the start of .text
+FINGERPRINT = b"PS4-HOMEBREW-SDK".ljust(24, b"\0")
+
+FIRST_SYMBOL = 2  # after the null symbol and a section symbol
+
+# The signed file
+SELF_MAGIC = b"\x4F\x15\x3D\x1D"
+SELF_VERSION = 0x00
+SELF_ATTRIBUTES = 0x12
+SELF_KEY_TYPE = 0x101
+SELF_SIGNED_BLOCKS = 2
+SELF_SIGNATURE_SIZE = 0x100
+DEFAULT_PAID = 0x3100000000000002
+
+SELF_HEADER = struct.Struct("<4s4BI2HQ2H4x")  # magic, version, mode, endian, attributes, key type, sizes, entries, flags
+SELF_ENTRY = struct.Struct("<4Q")             # properties, offset, size in the file, size in memory
+SELF_EX_INFO = struct.Struct("<4Q32s")        # paid, program type, application and firmware version, digest
+SELF_NPDRM = struct.Struct("<H46x")           # without this block, the kernel ignores the authentication info
+SELF_META_FOOTER = struct.Struct("<48xI28x")
+SELF_META_BLOCK_SIZE = 80
+NPDRM_TYPE = 3
+DIGEST_SIZE = 32
+
+# Properties of the entries
+SELF_SIGNED = 1 << 2
+SELF_HAS_BLOCKS = 1 << 11
+SELF_BLOCK_SIZE = 2 << 12  # 16 KiB
+SELF_HAS_DIGESTS = 1 << 16
+SELF_INDEX_SHIFT = 20
+
+SELF_SEGMENTS = (PT_LOAD, PT_SCE_RELRO, PT_SCE_DYNLIBDATA, PT_SCE_COMMENT)
+
+PTYPES = {
+    "fake": 0x1,
+    "npdrm_exec": 0x4,
+    "npdrm_dynlib": 0x5,
+    "system_exec": 0x8,
+    "system_dynlib": 0x9,
+    "host_kernel": 0xC,
+    "secure_module": 0xE,
+    "secure_kernel": 0xF,
+}
+
+# Authentication id (--paid is used instead), 4 words of capabilities, 4 of attributes, and 8 reserved ones
+AUTH_INFO = struct.pack("<17Q", 0,
+                        0x40001C0000000000, 0xE00000000000FF00, 0, 0,
+                        0x4000400080000000, 0x8000000000000000, 0x0800000000000000, 0xF0000000FFFF4000,
+                        *[0] * 8)
+
+Phdr = namedtuple("Phdr", "type flags offset vaddr paddr filesz memsz align")
+Section = namedtuple("Section", "name type flags addr size data")
+
+
+class Symbol(namedtuple("Symbol", "name info other shndx value size")):
+    @property
+    def defined(self):
+        return self.shndx != SHN_UNDEF
+
+    @property
+    def weak(self):
+        return self.info >> 4 == STB_WEAK
+
+    @property
+    def tls(self):
+        return self.info & 0xF == STT_TLS
+
+
+def die(message):
+    sys.exit(f"{os.path.basename(sys.argv[0])}: {message}")
+
+
+def align(value, alignment):
+    return (value + alignment - 1) // alignment * alignment
+
+
+def cstr(blob, offset):
+    return blob[offset:blob.index(b"\0", offset)].decode()
+
+
+def elf_type(elf):
+    return struct.unpack_from("<H", elf, 16)[0]
+
+
+def program_headers(elf):
+    phoff = struct.unpack_from("<Q", elf, 32)[0]
+    phnum = struct.unpack_from("<H", elf, 56)[0]
+    return [Phdr(*PHDR.unpack_from(elf, phoff + i * PHDR.size)) for i in range(phnum)]
+
+
+def linked_kind(elf):
+    '''"executable" or "prx" for what main.script or prx.script made, None for other files.'''
+    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF" or elf_type(elf) != ET_DYN:
+        return None
+    types = {p.type for p in program_headers(elf)}
+    if PT_SCE_PROCPARAM in types:
+        return "executable"
+    return "prx" if PT_SCE_MODULE_PARAM in types else None
+
+
+def section_list(elf):
+    shoff = struct.unpack_from("<Q", elf, 40)[0]
+    shnum, shstrndx = struct.unpack_from("<HH", elf, 60)
+    if not shoff or not shnum:
+        return []
+    headers = [SHDR.unpack_from(elf, shoff + i * SHDR.size) for i in range(shnum)]
+    names = headers[shstrndx][4]
+    return [Section(cstr(elf, names + name), type_, flags, addr, size, elf[offset:offset + size])
+            for name, type_, flags, addr, offset, size, *_ in headers]
+
+
+def read_sections(elf):
+    return {s.name: s for s in section_list(elf)}
+
+
+def section_data(sections, name):
+    return sections[name].data if name in sections else b""
+
+
+def dynamic_symbols(sections):
+    '''The symbols in .dynsym, with the null symbol first.'''
+    strings = sections[".dynstr"].data
+    return [Symbol(cstr(strings, name), *fields)
+            for name, *fields in SYM.iter_unpack(sections[".dynsym"].data)]
+
+
+def read_stub(soname, stub_dirs):
+    '''The sections of the stub library for a soname: libz.so.6, or X.so for X.sprx.'''
+    filenames = list(dict.fromkeys([soname, soname.rsplit(".", 1)[0] + ".so"]))
+    for directory in stub_dirs:
+        for filename in filenames:
+            path = os.path.join(directory, filename)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "rb") as f:
+                stub = f.read()
+            if stub[:4] == b"\x7fELF" and elf_type(stub) == ET_DYN:  # not a signed X.sprx
+                return read_sections(stub)
+    die(f"no stub for {soname} ({' or '.join(filenames)}) in {', '.join(stub_dirs)}")
+
+
+def symbol_versions(sections):
+    '''The version names of the symbols in .dynsym that have one, by index.'''
+    if ".gnu.version" not in sections or ".gnu.version_d" not in sections:
+        return {}
+    strings = sections[".dynstr"].data
+    verdef = sections[".gnu.version_d"].data
+    names = {}
+    offset = 0
+    while offset + 20 <= len(verdef):
+        _, _, index, count, _, aux, next_ = struct.unpack_from("<HHHHIII", verdef, offset)
+        if count:
+            names[index] = cstr(strings, struct.unpack_from("<I", verdef, offset + aux)[0])
+        if not next_:
+            break
+        offset += next_
+    versions = {}
+    for i, (value,) in enumerate(struct.iter_unpack("<H", sections[".gnu.version"].data)):
+        index = value & 0x7FFF
+        if index > 1 and index in names:  # 0 and 1 are for symbols without a version
+            versions[i] = names[index]
+    return versions
+
+
+# A module X.prx, the name it is imported by, and the library that each symbol it exports is in
+Module = namedtuple("Module", "index file name exports")
+
+
+def stub_module(soname, stub_dirs):
+    '''The file, module name and exports of a stub, whose symbols have versions "<module>/<library>" or none of these.'''
+    file = soname.split(".", 1)[0]
+    sections = read_stub(soname, stub_dirs)
+    versions = symbol_versions(sections)
+    exports = {}
+    names = set()
+    unversioned = []
+    for sym, version in {s.name: versions.get(i) for i, s in enumerate(dynamic_symbols(sections))
+                         if s.defined}.items():
+        if version is None or "/" not in version:  # a homebrew library may have versions of its own
+            exports[sym] = file
+            unversioned.append(sym)
+            continue
+        if version.count("/") != 1 or "" in version.split("/"):
+            die(f"{soname}: {sym}: version {version} is not <module>/<library>")
+        name, exports[sym] = version.split("/")
+        names.add(name)
+    if len(names) > 1:
+        die(f"{soname}: the stub's versions name several modules: {', '.join(sorted(names))}")
+    if names and unversioned:
+        die(f"{soname}: {unversioned[0]}: unversioned, unlike the stub's other symbols")
+    return file, names.pop() if names else file, exports
+
+
+def needed_modules(sections, stub_dirs):
+    '''The needed modules: libkernel first, where the loader expects it, then in the linker's order.'''
+    modules = [stub_module(cstr(sections[".dynstr"].data, value), stub_dirs)
+               for tag, value in DYN.iter_unpack(sections[".dynamic"].data) if tag == DT_NEEDED]
+    modules.sort(key=lambda m: m[0] != "libkernel")
+    return [Module(i, *m) for i, m in enumerate(modules)]
+
+
+def import_libraries(modules, imported):
+    '''The (module index, library name) of the libraries imported from, at least one of each module.'''
+    libraries = []
+    for m in modules:
+        names = {m.exports[sym] for sym in imported.get(m.index, ())}
+        if not names:
+            names = {m.name if m.name in m.exports.values() or not m.exports else min(m.exports.values())}
+        libraries += [(m.index, name) for name in sorted(names, key=lambda n: (n != m.name, n))]
+    return libraries
+
+
+def is_executable_export(symbol, modules):
+    '''Whether an executable exports a symbol: its own ones do, but not its thread-locals.'''
+    return (symbol.defined and not symbol.tls and symbol.name not in PER_MODULE_SYMBOLS
+            and not any(symbol.name in m.exports for m in modules))
+
+
+def executable_exports(path, stub_dirs):
+    '''The names of the symbols that the executable at path, as linked, will export.'''
+    with open(path, "rb") as f:
+        elf = f.read()
+    if linked_kind(elf) != "executable":
+        die(f"{path}: not an executable linked with main.script (pass the .elf, not the .self)")
+    sections = read_sections(elf)
+    modules = needed_modules(sections, stub_dirs + [os.path.dirname(os.path.abspath(path))])
+    return {s.name for s in dynamic_symbols(sections)[1:] if is_executable_export(s, modules)}
+
+
+def nid(name):
+    digest = hashlib.sha1(name.encode() + NID_SALT).digest()[:8][::-1]
+    return base64.b64encode(digest)[:11].decode().replace("/", "-")
+
+
+def encode_id(value):
+    '''A module or library id in base 64: 0 is "A", 1 is "B".'''
+    out = ID_ALPHABET[value % 64]
+    while value >= 64:
+        value //= 64
+        out = ID_ALPHABET[value % 64] + out
+    return out
+
+
+class Strings:
+    '''A string table that has each string once.'''
+
+    def __init__(self):
+        self.data = bytearray(b"\0")
+        self.offsets = {}
+
+    def add(self, text):
+        if text not in self.offsets:
+            self.offsets[text] = len(self.data)
+            self.data += text.encode() + b"\0"
+        return self.offsets[text]
+
+
+class Tables:
+    '''The tables for the loader, one after the other.'''
+
+    def __init__(self, data=b""):
+        self.data = bytearray(data)
+
+    def add(self, blob, alignment=8):
+        self.data += bytes(align(len(self.data), alignment) - len(self.data))
+        self.data += blob
+        return len(self.data) - len(blob)
+
+
+class Program:
+    '''What the linker made, and where its symbols come from.'''
+
+    def __init__(self, elf, stub_dirs, main_exports):
+        self.image = bytearray(elf)
+        self.phdrs = program_headers(elf)
+        self.entry = struct.unpack_from("<Q", elf, 24)[0]
+        self.prx = linked_kind(elf) == "prx"
+        self.sections = read_sections(elf)
+        self.tags = dict(DYN.iter_unpack(self.sections[".dynamic"].data))
+        self.symbols = dynamic_symbols(self.sections)
+        self.modules = needed_modules(self.sections, stub_dirs)
+
+        # The main program is one more module, and symbols are looked up in it first
+        self.search = list(self.modules)
+        self.has_main = main_exports is not None
+        if self.has_main:
+            main = Module(len(self.modules), MAIN_MODULE, MAIN_MODULE, dict.fromkeys(main_exports, MAIN_MODULE))
+            self.modules.append(main)
+            self.search.insert(0, main)
+
+        self.interposed = self.interpose(main_exports) if self.has_main else {}
+
+        # Weak symbols that no module has are 0
+        self.missing = {i for i, s in enumerate(self.symbols)
+                        if i and not s.defined and s.weak and self.provider(s.name) is None}
+
+        # The symbols to import and export, and their new indices
+        self.kept = [i for i, s in enumerate(self.symbols)
+                     if i and i not in self.missing
+                     and (self.prx or not s.defined or is_executable_export(s, self.modules))]
+        self.index = {0: 0, **{old: FIRST_SYMBOL + new for new, old in enumerate(self.kept)}}
+
+        imported = {}
+        for s in (self.symbols[i] for i in self.kept):
+            if not s.defined:
+                imported.setdefault(self.needed_provider(s.name).index, set()).add(s.name)
+        self.libraries = import_libraries(self.modules, imported)
+
+    def library_id(self, module, name):
+        '''The index of the library that a symbol is imported from.'''
+        return self.libraries.index((module.index, module.exports[name]))
+
+    def provider(self, name):
+        '''The module that exports a symbol.'''
+        return next((m for m in self.search if name in m.exports), None)
+
+    def needed_provider(self, name):
+        module = self.provider(name)
+        if module is None:
+            hint = ""
+            if self.has_main:
+                hint = ", nor by the main program (is it linked with -rdynamic?)"
+            elif self.prx:
+                hint = " (if the main program defines it, link that with -rdynamic and pass it with --main)"
+            die(f"{name}: not exported by any needed stub{hint}")
+        return module
+
+    def interpose(self, main_exports):
+        '''Import symbols that the main program defines too from it, as on Linux: {own index: import's index}.'''
+        referenced = {info >> 32 for name in (".rela.dyn", ".rela.plt")
+                      for _, info, _ in RELA.iter_unpack(section_data(self.sections, name))}
+        interposed = {}
+        for i in sorted(referenced):
+            s = self.symbols[i]
+            if i and s.defined and not s.tls and s.name in main_exports:
+                interposed[i] = len(self.symbols)
+                self.symbols.append(s._replace(shndx=SHN_UNDEF, value=0, size=0))
+        return interposed
+
+    def write(self, vaddr, value):
+        '''Write a 64-bit value to the loaded image.'''
+        for p in self.phdrs[:-1]:
+            if p.type == PT_LOAD and p.vaddr <= vaddr and vaddr + 8 <= p.vaddr + p.memsz:
+                if vaddr + 8 <= p.vaddr + p.filesz:
+                    struct.pack_into("<Q", self.image, p.offset + vaddr - p.vaddr, value & 0xFFFFFFFFFFFFFFFF)
+                elif value:
+                    die(f"cannot resolve a relocation at {vaddr:#x} in .bss to {value:#x}")
+                return
+        die(f"relocation at {vaddr:#x} is outside the loaded segments")
+
+    def relocations(self, section):
+        '''The relocations of a section with the new symbol indices; those against missing symbols are applied.'''
+        out = bytearray()
+        for offset, info, addend in RELA.iter_unpack(section_data(self.sections, section)):
+            sym, type_ = info >> 32, info & 0xFFFFFFFF
+            sym = self.interposed.get(sym, sym)
+            if sym in self.missing:
+                if type_ == R_X86_64_64:
+                    self.write(offset, addend)
+                elif type_ in (R_X86_64_GLOB_DAT, R_X86_64_JUMP_SLOT):
+                    self.write(offset, 0)
+                else:
+                    die(f"{self.symbols[sym].name}: unresolved weak symbol in relocation type {type_}")
+                continue
+            if sym not in self.index:
+                die(f"{self.symbols[sym].name}: relocation against an exported symbol")
+            out += RELA.pack(offset, self.index[sym] << 32 | type_, addend)
+        return bytes(out)
+
+    def got(self):
+        '''The GOT's address: .got.plt, or .got without a PLT, or where that would be.'''
+        if DT_PLTGOT in self.tags:
+            return self.tags[DT_PLTGOT]
+        return self.sections[".got"].addr if ".got" in self.sections else self.phdrs[RELRO].vaddr
+
+    def filename(self, output):
+        '''The soname of a shared object, or else the name of the output file.'''
+        if self.prx and DT_SONAME in self.tags:
+            return cstr(self.sections[".dynstr"].data, self.tags[DT_SONAME])
+        return os.path.basename(output)
+
+    def init_fini(self):
+        '''The tags for the functions that the system calls in a shared object; the crt does in an executable.'''
+        return [(tag, self.tags[tag]) for tag in (DT_INIT, DT_FINI) if self.prx and tag in self.tags]
+
+
+def check_params(phdrs, prx, main_exports):
+    if not prx and not any(p.type == PT_SCE_PROCPARAM and p.memsz for p in phdrs):
+        die("no process parameters (.sce_process_param); link with crt1.o")
+    if prx and not any(p.type == PT_SCE_MODULE_PARAM and p.memsz for p in phdrs):
+        die("no module parameters (.sce_module_param)")
+    if not prx and main_exports is not None:
+        die("--main is for shared objects; an executable is the main program")
+
+
+def check_sections(elf, text, data, script):
+    '''Check that the linker put no section where it would not be loaded.'''
+    start, end = text.vaddr, data.vaddr + data.memsz
+    unloaded = [s for s in section_list(elf)
+                if s.flags & SHF_ALLOC and s.size and s.name not in LINKER_TABLES
+                and not (s.type == SHT_NOBITS and s.flags & SHF_TLS)
+                and not (start <= s.addr and s.addr + s.size <= end)]
+    if unloaded:
+        die("; ".join(f"section {s.name} ({s.addr:#x}, {s.size:#x} bytes)" for s in unloaded)
+            + f" not in the segments that are loaded: {script} does not place "
+            + ("it" if len(unloaded) == 1 else "them"))
+
+
+def sysv_hash(count):
+    '''A hash table with all symbols in one bucket, which works for any hash function.'''
+    if count < 2:
+        return struct.pack(f"<{3 + count}I", 1, count, 0, *[0] * count)
+    return struct.pack(f"<{3 + count}I", 1, count, 1, 0, *range(2, count), 0)
+
+
+def check_layout(elf, phdrs, prx):
+    '''Check that the loader can map the segments as one image of 16 KiB pages.'''
+    script = "prx.script" if prx else "main.script"
+    if len(phdrs) != len(LINKER_PHDR_TYPES) or any(
+            t is not None and p.type != t for p, t in zip(phdrs, LINKER_PHDR_TYPES)):
+        die(f"unexpected program headers; link with {script}")
+    text, relro, data = phdrs[TEXT], phdrs[RELRO], phdrs[DATA]
+    for name, p in (("text", text), ("relro", relro), ("data", data)):
+        if p.vaddr % PAGE or p.offset % PAGE:
+            die(f"the {name} segment is not aligned to 16 KiB pages; link with {script} "
+                f"and -z max-page-size=0x4000")
+    if not text.vaddr < relro.vaddr < data.vaddr:
+        die(f"segments out of order; link with {script}")
+    if relro.offset - text.offset != relro.vaddr - text.vaddr or \
+       data.offset - relro.offset != data.vaddr - relro.vaddr:
+        die("segment file offsets do not follow their addresses")
+    if relro.filesz != relro.memsz:
+        die("the relro segment has a .bss")
+    if not prx and elf[text.offset:text.offset + len(INTERP)] != INTERP:
+        die(f".text does not start with {INTERP[:-1].decode()}; link with main.script")
+    check_sections(elf, phdrs[TEXT], phdrs[DATA], script)
+
+
+def symbol_table(prog, strings):
+    '''The symbols, with imports named NID#<library id>#<module id>; 0 is this module and its library.'''
+    table = bytearray(SYM.size)
+    table += SYM.pack(0, STT_SECTION, 0, 0, 0, 0)
+    for s in (prog.symbols[i] for i in prog.kept):
+        library_id = module_id = 0
+        if not s.defined:
+            m = prog.needed_provider(s.name)
+            library_id, module_id = prog.library_id(m, s.name) + 1, m.index + 1
+        name = f"{nid(s.name)}#{encode_id(library_id)}#{encode_id(module_id)}"
+        table += SYM.pack(strings.add(name), s.info, s.other, s.shndx, s.value, s.size)
+    if prog.prx:
+        for name in ("module_stop", "module_start"):  # official libraries have these too
+            table += SYM.pack(strings.add(name), STB_WEAK << 4, 0, 0, 0, 0)
+    return bytes(table)
+
+
+def segments(prog, dynamic_at, dynamic_size, dynlib_at, dynlib_size):
+    '''The program headers for the loader.'''
+    text, relro, data, param, _, tls, eh_frame, _ = prog.phdrs
+    phdrs = [
+        Phdr(PT_LOAD, PF_R | PF_X, text.offset, text.vaddr, text.vaddr,
+             relro.vaddr - text.vaddr, relro.vaddr - text.vaddr, PAGE),
+        Phdr(PT_SCE_RELRO, PF_R, relro.offset, relro.vaddr, relro.vaddr,
+             data.vaddr - relro.vaddr, data.vaddr - relro.vaddr, PAGE),
+        Phdr(PT_LOAD, PF_R | PF_W, data.offset, data.vaddr, data.vaddr, data.filesz, data.memsz, PAGE),
+        param._replace(paddr=param.vaddr, align=8),
+        Phdr(PT_DYNAMIC, PF_R | PF_W, dynamic_at, dynamic_at, dynamic_at, dynamic_size, dynamic_size, 8),
+    ]
+    if not prog.prx:
+        phdrs.append(Phdr(PT_INTERP, PF_R, text.offset, text.vaddr, text.vaddr, len(INTERP), len(INTERP), 1))
+    if tls.memsz:
+        phdrs.append(tls._replace(paddr=tls.vaddr, align=max(tls.align, 32)))
+    if eh_frame.memsz:
+        phdrs.append(eh_frame._replace(paddr=eh_frame.vaddr))
+    phdrs.append(Phdr(PT_SCE_DYNLIBDATA, PF_R, dynlib_at, 0, 0, dynlib_size, 0, 16))
+    return phdrs
+
+
+def elf_header(abi_version, prx, entry, phnum):
+    ident = struct.pack("<4s5B7x", b"\x7fELF", 2, 1, 1, 9, abi_version)  # 64-bit, little endian, FreeBSD
+    return EHDR.pack(ident, ET_SCE_DYNAMIC if prx else ET_SCE_EXEC_ASLR, EM_X86_64, 1, entry, EHDR.size, 0, 0,
+                     EHDR.size, PHDR.size, phnum, 0, 0, 0)
+
+
+def convert(elf, stub_dirs, output, main_exports=None):
+    '''Replace the linker's tables by those of the PS4, in a segment that is not loaded (PT_SCE_DYNLIBDATA).'''
+    phdrs = program_headers(elf)
+    prx = linked_kind(elf) == "prx"
+    check_params(phdrs, prx, main_exports)
+    check_layout(elf, phdrs, prx)
+
+    prog = Program(elf, stub_dirs, main_exports)
+    rela = prog.relocations(".rela.dyn")
+    jmprel = prog.relocations(".rela.plt")
+
+    strings = Strings()
+    for m in prog.modules:
+        strings.add(m.file + ".prx")
+    for m in prog.modules:
+        strings.add(m.name)
+    for _, name in prog.libraries:
+        strings.add(name)
+    filename = prog.filename(output)
+    module_name = strings.add(filename.split(".", 1)[0] if prx else MAIN_MODULE)
+    original_filename = strings.add(filename)
+    dynsym = symbol_table(prog, strings)
+    hashtab = sysv_hash(len(dynsym) // SYM.size)
+
+    # The tags have offsets into these tables, not addresses
+    tables = Tables(FINGERPRINT)
+    strtab_at = tables.add(strings.data, 1)
+    symtab_at = tables.add(dynsym)
+    jmprel_at = tables.add(jmprel)
+    rela_at = tables.add(rela)
+    hash_at = tables.add(hashtab)
+
+    tags = [
+        (DT_SCE_HASH, hash_at),
+        (DT_SCE_HASHSZ, len(hashtab)),
+        (DT_SCE_STRTAB, strtab_at),
+        (DT_SCE_STRSZ, len(strings.data)),
+        (DT_SCE_SYMTAB, symtab_at),
+        (DT_SCE_SYMTABSZ, len(dynsym)),
+        (DT_SCE_SYMENT, SYM.size),
+        (DT_SCE_RELA, rela_at),
+        (DT_SCE_RELASZ, len(rela)),
+        (DT_SCE_RELAENT, RELA.size),
+        (DT_SCE_PLTGOT, prog.got()),
+        (DT_SCE_JMPREL, jmprel_at),
+        (DT_SCE_PLTRELSZ, len(jmprel)),
+        (DT_SCE_PLTREL, DT_RELA),
+        *prog.init_fini(),
+        (DT_DEBUG, 0),
+    ]
+    if not prx:
+        tags.append((DT_TEXTREL, 0))
+    tags.append((DT_FLAGS, 0 if prx else DF_TEXTREL))
+    for m in prog.modules:
+        tags.append((DT_NEEDED, strings.add(m.file + ".prx")))
+    for m in prog.modules:  # name, version 1.1, id
+        tags.append((DT_SCE_NEEDED_MODULE, strings.add(m.name) | 0x0101 << 32 | (m.index + 1) << 48))
+    if prx or any(prog.symbols[i].defined for i in prog.kept):  # name, version 1, id 0
+        tags += [
+            (DT_SCE_EXPORT_LIB, module_name | 1 << 32),
+            (DT_SCE_EXPORT_LIB_ATTR, 1),
+        ]
+    for library_id, (_, name) in enumerate(prog.libraries, 1):
+        tags += [
+            (DT_SCE_IMPORT_LIB, strings.add(name) | 1 << 32 | library_id << 48),
+            (DT_SCE_IMPORT_LIB_ATTR, 9 | library_id << 48),
+        ]
+    tags += [
+        (DT_SCE_FINGERPRINT, 0),
+        (DT_SCE_ORIGINAL_FILENAME, original_filename),
+        (DT_SCE_MODULE_INFO, module_name | 0x0101 << 32),
+        (DT_SCE_MODULE_ATTR, 0),
+        (DT_NULL, 0),
+    ]
+    dynamic = b"".join(DYN.pack(*t) for t in tags)
+    dynamic_at = tables.add(dynamic, 16)
+
+    # The file up to the end of the data, then the tables
+    data_end = phdrs[DATA].offset + phdrs[DATA].filesz
+    tables_at = align(data_end, 16)
+    out = prog.image[:data_end].ljust(tables_at, b"\0") + tables.data
+
+    new_phdrs = segments(prog, tables_at + dynamic_at, len(dynamic), tables_at, len(tables.data))
+    headers_size = EHDR.size + PHDR.size * max(len(new_phdrs), len(phdrs))
+    if headers_size > phdrs[TEXT].offset:
+        die("no room for the program headers before .text")
+    headers = elf_header(0, prx, prog.entry, len(new_phdrs)) + b"".join(PHDR.pack(*p) for p in new_phdrs)
+    out[:headers_size] = headers.ljust(headers_size, b"\0")
+    return bytes(out)
+
+
+class ElfError(Exception):
+    def __str__(self):
+        return repr(self.args[0])
+
+
+def read_headers(elf):
+    '''The headers of a converted file, as bytes without section headers, and its program headers.'''
+    if elf[:4] != b"\x7fELF":
+        raise ElfError("Invalid magic.")
+    ident, type_, machine, version, entry, phoff, shoff, flags, ehsize, phentsize, phnum, shentsize, _, shstrndx = \
+        EHDR.unpack(elf[:EHDR.size])
+    if ident[4:6] != b"\2\1":
+        raise ElfError("Unsupported class or data encoding.")
+    if machine != EM_X86_64 or version != 1:
+        raise ElfError("Unsupported machine type or version.")
+    if phentsize != PHDR.size or shentsize not in (0, SHDR.size):
+        raise ElfError("Unsupported header entry size.")
+    if type_ not in (ET_EXEC, ET_SCE_EXEC, ET_SCE_EXEC_ASLR, ET_SCE_DYNAMIC):
+        raise ElfError("Unsupported type.")
+
+    offsets = [phoff + i * PHDR.size for i in range(phnum)]
+    phdrs = [Phdr(*PHDR.unpack(elf[i:i + PHDR.size])) for i in offsets]
+    ident = ident[:6] + b"\1" + ident[7:9] + bytes(6) + ident[15:]
+    headers = bytearray(align(max(ehsize, phoff + PHDR.size * phnum), 16))
+    headers[:EHDR.size] = EHDR.pack(ident, type_, machine, version, entry, phoff, shoff, flags,
+                                    ehsize, phentsize, phnum, shentsize, 0, shstrndx)
+    headers[phoff:phoff + PHDR.size * phnum] = b"".join(PHDR.pack(*p) for p in phdrs)
+    return bytes(headers), phdrs
+
+
+def fake_sign(elf, headers, phdrs, paid, ptype, app_version, fw_version, auth_info):
+    signed = [(i, p) for i, p in enumerate(phdrs) if p.type in SELF_SEGMENTS]
+    count = 2 * len(signed)
+    header_size = SELF_HEADER.size + count * SELF_ENTRY.size + len(headers) + SELF_EX_INFO.size + SELF_NPDRM.size
+    meta_size = count * SELF_META_BLOCK_SIZE + SELF_META_FOOTER.size + SELF_SIGNATURE_SIZE
+
+    # Each segment has an entry for its digests, which may be zero, and one for its data
+    entries = []
+    body = bytearray()
+
+    def add_entry(props, size, data):
+        entries.append(SELF_ENTRY.pack(SELF_SIGNED | props, header_size + meta_size + len(body), size, size))
+        body.extend(data.ljust(align(size, 16), b"\0"))
+
+    for i, p in signed:
+        add_entry(SELF_HAS_DIGESTS | (len(entries) + 1) << SELF_INDEX_SHIFT,
+                  align(p.filesz, PAGE) // PAGE * DIGEST_SIZE, b"")
+        add_entry(SELF_HAS_BLOCKS | SELF_BLOCK_SIZE | i << SELF_INDEX_SHIFT,
+                  p.filesz, elf[p.offset:p.offset + p.filesz])
+
+    version_data = b""
+    for p in phdrs:
+        if p.type == PT_SCE_VERSION:
+            version_data = elf[p.offset:p.offset + p.filesz]
+
+    signature = struct.pack("<QQ", len(auth_info), paid) + auth_info[8:]
+    return b"".join([
+        SELF_HEADER.pack(SELF_MAGIC, SELF_VERSION, 1, 1, SELF_ATTRIBUTES, SELF_KEY_TYPE, header_size, meta_size,
+                         header_size + meta_size + len(body), count, SELF_SIGNED_BLOCKS << 4 | 2),
+        *entries,
+        headers,
+        SELF_EX_INFO.pack(paid, ptype, app_version, fw_version, hashlib.sha256(elf).digest()),
+        SELF_NPDRM.pack(NPDRM_TYPE),
+        bytes(count * SELF_META_BLOCK_SIZE),
+        SELF_META_FOOTER.pack(0x10000),
+        signature.ljust(SELF_SIGNATURE_SIZE, b"\0"),
+        body,
+        version_data,
+    ])
+
+
+def int_with_base_type(val):
+    return int(val, 0)
+
+
+def input_file_type(path):
+    if not os.path.isfile(path) or not os.access(path, os.R_OK):
+        raise argparse.ArgumentTypeError(f"invalid input file: {path}")
+    return path
+
+
+def output_file_type(path):
+    if os.path.exists(path) and not (os.path.isfile(path) and os.access(path, os.W_OK)):
+        raise argparse.ArgumentTypeError(f"invalid output file: {path}")
+    return path
+
+
+def auth_info_type(val):
+    digits = re.sub(r"\s+", "", val)
+    if digits[:2] in ("0x", "0X"):
+        digits = digits[2:]
+    try:
+        info = bytes.fromhex(digits)
+    except ValueError:
+        info = b""
+    if len(info) != len(AUTH_INFO):
+        raise argparse.ArgumentTypeError(f"invalid auth info: {val}")
+    return info
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, f"{self.prog}: {message} (see --help)\n")
+
+
+def parse_args():
+    parser = ArgumentParser(description="fake signed elf maker")
+    parser.add_argument("input", type=input_file_type,
+                        help="elf/prx file path")
+    parser.add_argument("output", type=output_file_type,
+                        help="self/sprx file path")
+    parser.add_argument("--paid", type=int_with_base_type, default=DEFAULT_PAID,
+                        help="program authentication id")
+    parser.add_argument("--ptype", default="fake",
+                        help=f"program type {{{', '.join(PTYPES)}}}")
+    parser.add_argument("--app-version", type=int_with_base_type, default=0,
+                        help="application version")
+    parser.add_argument("--fw-version", type=int_with_base_type, default=0,
+                        help="firmware version")
+    parser.add_argument("--auth-info", type=auth_info_type, default=AUTH_INFO,
+                        help="authentication info")
+    parser.add_argument("-L", dest="stub_dirs", action="append", default=[], metavar="DIR",
+                        help="also look for stub libraries in DIR")
+    parser.add_argument("--elf", metavar="FILE",
+                        help="also write the converted, unsigned ELF to FILE")
+    parser.add_argument("--main", metavar="FILE",
+                        help="for a shared object: resolve against the exports of the main program FILE "
+                             "(as linked, e.g. with -rdynamic) first")
+
+    if len(sys.argv) == 1:
+        parser.print_usage()
+        sys.exit(1)
+    args = parser.parse_args()
+
+    ptype = PTYPES.get(args.ptype.strip().lower())
+    if ptype is None:
+        try:
+            ptype = int(args.ptype, 0)
+        except ValueError:
+            parser.error(f"invalid program type: {args.ptype}")
+    args.ptype = ptype
+
+    for name, value in (("program authentication id", args.paid), ("program type", args.ptype),
+                        ("application version", args.app_version), ("firmware version", args.fw_version)):
+        if not 0 <= value < 1 << 64:
+            parser.error(f"invalid {name}: 0x{value:016X}")
+    return args
+
+
+def main():
+    args = parse_args()
+    with open(args.input, "rb") as f:
+        elf = f.read()
+
+    if linked_kind(elf):
+        target = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "target")
+        stub_dirs = args.stub_dirs + [os.path.dirname(os.path.abspath(args.input)),
+                                      os.path.join(target, "lib"),
+                                      os.path.join(target, "usr", "lib")]
+        main_exports = executable_exports(args.main, stub_dirs) if args.main else None
+        elf = convert(elf, stub_dirs, args.output, main_exports)
+        if args.elf:
+            with open(args.elf, "wb") as f:
+                f.write(elf)
+    elif len(elf) >= EHDR.size and elf[:4] == b"\x7fELF" and elf_type(elf) in (ET_EXEC, ET_DYN):
+        die(f"{args.input}: not linked with main.script or prx.script")
+
+    try:
+        headers, phdrs = read_headers(elf)
+    except (ElfError, struct.error) as err:
+        die(f"{args.input}: not a valid ELF file: {err}")
+
+    try:
+        with open(args.output, "wb") as f:
+            f.write(fake_sign(elf, headers, phdrs, args.paid, args.ptype,
+                              args.app_version, args.fw_version, args.auth_info))
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(args.output, 0o777 & ~umask)
+    except OSError as err:
+        die(f"{args.output}: {err.strerror}")
+
+
+if __name__ == "__main__":
+    main()

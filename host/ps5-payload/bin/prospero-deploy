@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+#   Copyright (C) 2026 John Törnblom
+#
+# This file is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not see
+# <http://www.gnu.org/licenses/>
+
+HOST="${PS5_HOST}"
+PORT="${PS5_PORT:-9021}"
+INTERACTIVE=""
+
+show_help() {
+    cat <<EOF
+Usage: $(basename "$0") -h HOST [-p PORT] [-i] SELF_PATH_OR_URI
+
+Options:
+  -h HOST        Set the host address (defaults to \$PS5_HOST)
+  -p PORT        Set the port (defaults to \$PS5_PORT if set, else 9021)
+  -i             Enable interactive mode (append /dev/stdin to signed ELF)
+  -H, --help     Show this help message and exit
+
+Arguments:
+  SELF_PATH   Path or URI to the signed ELF
+EOF
+}
+
+for ARG in "$@"; do
+    if [[ "${ARG}" == "--help" || "${ARG}" == "-H" ]]; then
+        show_help
+        exit 0
+    fi
+done
+
+while getopts "h:p:i" OPT; do
+    case "${OPT}" in
+        h) HOST="${OPTARG}";;
+        p) PORT="${OPTARG}";;
+        i) INTERACTIVE=1;;
+        *) exit 1;;
+    esac
+done
+shift $((OPTIND - 1))
+
+if [[ -z "${HOST}" || -z "${PORT}" || -z "$1" ]]; then
+    echo "Usage: $(basename "$0") -h HOST [-p PORT] [-i] SELF_PATH" >&2
+    exit 1
+fi
+
+# what is not a file may be a URI for the ELF loader
+if [[ ! -e "$1" && "$1" != *:* ]]; then
+    echo "$(basename "$0"): no such file: $1" >&2
+    exit 1
+fi
+
+payload() {
+    if [ -e "$1" ]; then
+        cat "$1"
+    else
+        echo "$1"
+    fi
+}
+
+if [[ -n "${INTERACTIVE}" ]]; then
+    { payload "$1" && cat; } | socat - "TCP:${HOST}:${PORT}"
+else
+    payload "$1" | socat -t 9999999 - "TCP:${HOST}:${PORT}"
+fi
