@@ -303,7 +303,7 @@ pattern_scan(const unsigned char* addr, unsigned int len, const char* hexstr) {
 /**
  * Invoke the given function from kernel space.
  **/
-int
+static int
 kexec(int (*fn)(struct thread*, kexec_args_t*), ...) {
   long a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0;
   __builtin_va_list ap;
