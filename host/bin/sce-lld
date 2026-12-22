@@ -20,4 +20,43 @@ LLVM_BINDIR="$("${SCRIPT_DIR}/sce-llvm-config" --bindir)" || exit 1
 SCE_TARGET="$(basename "${BASH_SOURCE[0]}" | cut -d'-' -f1)"
 SYSROOT="${SCRIPT_DIR}/../${SCE_TARGET}"
 
-exec "${LLVM_BINDIR}/ld.lld" "$@" "-L${SYSROOT}/user/local/lib" "-L${SYSROOT}/lib"
+PIE="-pie"
+LDSCRIPT="main.script"
+
+# clang puts the arguments in a response file (@file) when there are many
+ARGS=()
+for ARG in "$@"; do
+    if [[ "${ARG}" == @* && -f "${ARG:1}" ]]; then
+        mapfile -t -O "${#ARGS[@]}" ARGS < <(tr -s ' \t"' '\n' < "${ARG:1}")
+    else
+        ARGS+=("${ARG}")
+    fi
+done
+
+for ARG in "${ARGS[@]}"; do
+    case "${ARG}" in
+        -r|--relocatable)
+            exec "${LLVM_BINDIR}/ld.lld" "$@";;
+        -shared|--shared|-Bshareable)
+            PIE=""
+            LDSCRIPT="prx.script";;
+        -static|--static|-no-pie|--no-pie|-nopie)
+            PIE="";;
+    esac
+done
+
+# clang passes most of these for the PS5, but not for the PS4. They come first,
+# so that those given by clang or the user take precedence.
+FLAGS=(-m elf_x86_64_fbsd
+       --eh-frame-hdr
+       --build-id=sha1
+       --hash-style=sysv
+       --unresolved-symbols=report-all
+       -z now
+       -z start-stop-visibility=hidden
+       -z rodynamic
+       -z common-page-size=0x4000
+       -z max-page-size=0x4000
+       --default-script "${SYSROOT}/lib/${LDSCRIPT}")
+
+exec "${LLVM_BINDIR}/ld.lld" ${PIE} "${FLAGS[@]}" "$@" "-L${SYSROOT}/user/local/lib" "-L${SYSROOT}/lib"
