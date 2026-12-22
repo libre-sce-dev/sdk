@@ -1,0 +1,12 @@
+{
+    "version": 0,
+    "root-relative": "overlay-dir",
+    "overlay-relative": true,
+    "roots": [
+	{
+	    "type": "directory-remap",
+	    "name": "../target",
+	    "external-contents": "../prospero"
+	}
+    ]
+}

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 John Törnblom
+#   Copyright (C) 2026 John Törnblom
 #
 # This file is free software; you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by
@@ -16,71 +16,45 @@
 
 include ../Makefile.inc
 
-EMPTY := $(addprefix $(O)/,crti.o crtn.o crtbegin.o crtend.o crtendS.o)
-
-CFLAGS := -target $(TARGET) -O1
+CFLAGS := -std=c11 -O1
 CFLAGS += -ffreestanding -fno-builtin -nostdlib -fPIC
+CFLAGS += -fno-visibility-from-dllstorageclass
 CFLAGS += -Wall -Werror
 
-ifeq ($(PLATFORM),$(CONSOLE)-homebrew)
-OBJS := $(O)/crt1.o $(O)/crtbeginS.o
+EMPTY_OBJS     := crti.o crtn.o crtbegin.o crtend.o crtbeginS.o crtendS.o
+ORBIS_OBJS     := crt1-orbis.o crtbeginS-orbis.o
+PROSPERO_OBJS  := crt1-prospero.o crtbeginS-prospero.o
 
-CFLAGS += -std=c11
-CFLAGS += -fno-visibility-from-dllstorageclass
-ifeq ($(PLATFORM),ps5-homebrew)
-CFLAGS += -fvisibility=default
-endif
-else
-# Payloads are started by an ELF loader, and have to link themselves
-SRCS := $(wildcard $(PLATFORM)/*.[cS])
-PARTS := $(addprefix $(O)/,$(addsuffix .o,$(basename $(notdir $(SRCS)))))
-OBJS := $(O)/crt1.o
-
-CFLAGS += -fno-plt -fno-stack-protector
-CFLAGS += -fvisibility-nodllstorageclass=default
-CFLAGS += -fms-extensions -Wno-microsoft-anon-tag
-endif
 
 .PHONY: all clean install
 
-all: $(OBJS) $(EMPTY)
 
-ifeq ($(PLATFORM),$(CONSOLE)-homebrew)
-$(O)/crt1.o: $(PLATFORM)/crt1.c
-	@mkdir -p $(@D)
-	$(CC) -c $(CFLAGS) -MMD -MP -o $@ $<
+all: $(ORBIS_OBJS) $(PROSPERO_OBJS) 
 
-$(O)/crtbeginS.o: $(PLATFORM)/crtS.c
-	@mkdir -p $(@D)
-	$(CC) -c $(CFLAGS) -MMD -MP -o $@ $<
-else
-$(O)/crt1.o: $(PARTS)
-	$(LD) -m elf_x86_64 -r -o $@ $^
+crt1-orbis.o: crt1.c rtld.h
+	$(CC) -target x86_64-scei-ps4 -c $(CFLAGS) -o $@ $<
 
-$(O)/%.o: $(PLATFORM)/%.c
-	@mkdir -p $(@D)
-	$(CC) -c $(CFLAGS) -MMD -MP -o $@ $<
+crtbeginS-orbis.o: crtS.c rtld.h
+	$(CC) -target x86_64-scei-ps4 -c $(CFLAGS) -o $@ $<
 
-$(O)/%.o: $(PLATFORM)/%.S
-	@mkdir -p $(@D)
-	$(CC) -c $(CFLAGS) -masm=intel -MMD -MP -o $@ $<
-endif
+crt1-prospero.o: crt1.c rtld.h
+	$(CC) -target x86_64-sie-ps5 -c $(CFLAGS) -o $@ $<
 
-$(EMPTY):
-	@mkdir -p $(@D)
+crtbeginS-prospero.o: crtS.c rtld.h
+	$(CC) -target x86_64-sie-ps5 -c $(CFLAGS) -o $@ $<
+
+%.o:
 	$(AR) -rsc $@
 
-ifeq ($(PLATFORM),$(CONSOLE)-homebrew)
-$(OBJS): Makefile ../Makefile.inc
-else
-$(PARTS): Makefile ../Makefile.inc
-endif
-
--include $(OBJS:.o=.d) $(PARTS:.o=.d)
-
 clean:
-	rm -rf $(O)
+	rm -f *.o
 
-install: $(OBJS) $(EMPTY)
-	install -d $(DESTDIR)/target/lib
-	install $(OBJS) $(EMPTY) $(DESTDIR)/target/lib
+install: $(EMPTY_OBJS) $(ORBIS_OBJS) $(PROSPERO_OBJS)
+	install -d $(DESTDIR)/orbis/lib
+	install -d $(DESTDIR)/prospero/lib
+	install $(EMPTY_OBJS) $(DESTDIR)/orbis/lib
+	install $(EMPTY_OBJS) $(DESTDIR)/prospero/lib
+	install crt1-orbis.o $(DESTDIR)/orbis/lib/crt1.o
+	install crtbeginS-orbis.o $(DESTDIR)/orbis/lib/crtbeginS.o
+	install crt1-prospero.o $(DESTDIR)/prospero/lib/crt1.o
+	install crtbeginS-prospero.o $(DESTDIR)/prospero/lib/crtbeginS.o

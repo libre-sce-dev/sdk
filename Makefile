@@ -14,31 +14,17 @@
 # along with this program; see the file COPYING. If not see
 # <http://www.gnu.org/licenses/>.
 
-# One of ps4-homebrew, ps5-homebrew, ps4-payload and ps5-payload
-export PLATFORM ?= ps5-homebrew
+include Makefile.inc
 
 TOPTARGETS := all clean install
-SUBDIRS    := crt stubs libc include host
+SUBDIRS    := crt stubs include libc host
 
 .PHONY: $(TOPTARGETS) $(SUBDIRS)
 
 $(TOPTARGETS): $(SUBDIRS)
 
-# one goal at a time, so that "make -j clean install" works
 $(SUBDIRS):
-	set -e; for G in $(or $(filter $(TOPTARGETS),$(MAKECMDGOALS)),all); do \
-		$(MAKE) -C $@ $$G; \
-	done
-
-ifneq ($(filter-out clean,$(or $(MAKECMDGOALS),all)),)
-include Makefile.inc
-
-LLVM_MAJOR := $(firstword $(subst ., ,$(shell $(LLVM_CONFIG) --version)))
-ifeq ($(shell test "$(LLVM_MAJOR)" -lt 21 && echo old),old)
-$(warning $(LLVM_CONFIG) is of LLVM $(LLVM_MAJOR), but the SDK needs version 21 or later)
-endif
+	$(MAKE) -j1 -C $@ $(MAKECMDGOALS)
 
 install:
-	install -d $(DESTDIR)/samples
-	cp -r samples/$(PLATFORM)/. $(DESTDIR)/samples/
-endif
+	cp -r samples $(DESTDIR)/

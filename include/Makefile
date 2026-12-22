@@ -22,12 +22,12 @@ all:
 
 clean:
 
-# In reverse, as the first folder is the preferred one; -L for the links in ps4/
 install:
-	install -d $(DESTDIR)/target/include
-	set -e; for D in $(INCDIRS); do echo $$D; done | tac | while read D; do \
-		case $$D in \
-			*/$(CONSOLE)) cp -rL $$D/. $(DESTDIR)/target/include/;; \
-			*) cp -r $$D/. $(DESTDIR)/target/include/;; \
-		esac; \
-	done
+	install -d $(DESTDIR)/orbis/include
+	cp -r freebsd-9.3/. $(DESTDIR)/orbis/include
+	cp -r freebsd-11.4/execinfo.h $(DESTDIR)/orbis/include/
+	cp -r freebsd-11.4/threads.h $(DESTDIR)/orbis/include/
+	cp -r freebsd-13.1/sched.h $(DESTDIR)/orbis/include/
+	install -d $(DESTDIR)/prospero/include
+	cp -r freebsd-11.4/. $(DESTDIR)/prospero/include
+	cp -r freebsd-13.1/sched.h $(DESTDIR)/prospero/include/

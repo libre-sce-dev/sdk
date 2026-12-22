@@ -16,57 +16,53 @@
 
 include ../Makefile.inc
 
-CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC
-CFLAGS += -target $(TARGET) -fno-plt -fno-stack-protector
-CFLAGS += -Wall -Werror -fvisibility-nodllstorageclass=default
-
-SPRXS   := $(wildcard $(CONSOLE)/*.sprx)
-SOURCES := $(wildcard $(CONSOLE)/*.c)
-SHARED  := $(patsubst $(CONSOLE)/%.c,$(O)/%.so,$(SOURCES))
-
-# Payloads usually run in a process with libkernel_web
-ifeq ($(PLATFORM),$(CONSOLE)-homebrew)
-LIBKERNEL := libkernel.so
-else
-LIBKERNEL := libkernel_web.so
-endif
-
 NID_DB     := aerolib.csv
 NID_DB_URL := https://raw.githubusercontent.com/zecoxao/sce_symbols/main/$(NID_DB)
 
-.PHONY: all stubs clean install
+CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC
+CFLAGS += -fno-plt -fno-stack-protector
+CFLAGS += -Wall -Werror -fvisibility-nodllstorageclass=default
 
-all: $(SHARED)
+ORBIS_SPRXS   := $(wildcard orbis/*.sprx)
+ORBIS_SOURCES := $(wildcard orbis/*.c)
+ORBIS_STUBS   := $(ORBIS_SPRXS:.sprx=.c)
+ORBIS_SHARED  := $(ORBIS_SOURCES:.c=.so)
 
-# Generates the .c and .ver files from .sprx files in the folder of the console
-stubs: $(NID_DB)
-	for F in $(SPRXS:.sprx=); do \
-		$(PYTHON) genstub.py $$F.sprx > $$F.c.tmp && \
-		mv $$F.c.tmp $$F.c || { rm -f $$F.c.tmp; exit 1; }; \
-		$(PYTHON) genstub.py --version-script $$F.sprx > $$F.ver.tmp && \
-		mv $$F.ver.tmp $$F.ver || { rm -f $$F.ver.tmp; exit 1; }; \
-	done
+PROSPERO_SPRXS   := $(wildcard prospero/*.sprx)
+PROSPERO_SOURCES := $(wildcard prospero/*.c)
+PROSPERO_STUBS   := $(PROSPERO_SPRXS:.sprx=.c)
+PROSPERO_SHARED  := $(PROSPERO_SOURCES:.c=.so)
+
+.PHONY: all clean install
+
+all: $(ORBIS_SOURCES) $(ORBIS_SHARED) $(PROSPERO_SOURCES) $(PROSPERO_SHARED)
+
+stubs: $(NID_DB) $(ORBIS_STUBS) $(PROSPERO_STUBS)
 
 $(NID_DB):
 	wget -O $@ $(NID_DB_URL)
 
-$(O)/%.o: $(CONSOLE)/%.c
-	@mkdir -p $(@D)
-	$(CC) -c $(CFLAGS) -o $@ $<
+%.c: %.sprx
+	$(PYTHON) genstub.py $< > $@
+	$(PYTHON) genstub.py --version-script $^ > $*.ver
 
-.SECONDEXPANSION:
-$(O)/%.so: $(O)/%.o $$(wildcard $(CONSOLE)/$$*.ver)
-	$(LD) -m elf_x86_64 -shared -soname $*.sprx \
-	      $(addprefix --version-script=,$(filter %.ver,$^)) -o $@ $<
+orbis/%.o: orbis/%.c
+	$(CC) -target x86_64-sce-ps4 -c $(CFLAGS) -o $@ $^
+
+orbis/%.so: orbis/%.o
+	$(LD) -m elf_x86_64 -shared -soname $*.sprx --version-script orbis/$*.ver -o $@ $<
+
+prospero/%.o: prospero/%.c
+	$(CC) -target x86_64-sie-ps5 -c $(CFLAGS) -o $@ $^
+
+prospero/%.so: prospero/%.o
+	$(LD) -m elf_x86_64 -shared -soname $*.sprx --version-script prospero/$*.ver -o $@ $<
 
 clean:
-	rm -rf $(O) $(NID_DB)
+	rm -f orbis/*.o orbis/*.so prospero/*.o prospero/*.so
 
-install: $(SHARED)
-	install -d $(DESTDIR)/target/lib
-	install $(SHARED) $(DESTDIR)/target/lib
-ifeq ($(CONSOLE),ps5)
-# clang links these by default on the PS5
-	ln -sf $(LIBKERNEL) $(DESTDIR)/target/lib/libkernel_stub_weak.so
-	ln -sf libSceLibcInternal.so $(DESTDIR)/target/lib/libc_stub_weak.so
-endif
+install: $(ORBIS_SHARED) $(PROSPERO_SHARED)
+	install -d $(DESTDIR)/orbis/lib
+	install -d $(DESTDIR)/prospero/lib
+	install $(ORBIS_SHARED) $(DESTDIR)/orbis/lib
+	install $(PROSPERO_SHARED) $(DESTDIR)/prospero/lib
