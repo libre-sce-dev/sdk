@@ -38,6 +38,7 @@ TOOLCHAINS := toolchain/sce-clang.cfg \
 TOOLS := bin/sce-llvm \
          bin/sce-llvm-config \
          bin/sce-clang \
+         bin/sce-clang++ \
          bin/sce-lld \
          bin/sce-pkg-config \
          bin/sce-meson \
@@ -98,7 +99,7 @@ install:
 	ln -sf llvm-ranlib $(DESTDIR)/bin/orbis-ranlib
 	ln -sf llvm-strip $(DESTDIR)/bin/orbis-strip
 	ln -sf sce-clang $(DESTDIR)/bin/orbis-clang
-	ln -sf sce-clang $(DESTDIR)/bin/orbis-clang++
+	ln -sf sce-clang++ $(DESTDIR)/bin/orbis-clang++
 	ln -sf sce-lld $(DESTDIR)/bin/orbis-ld
 	ln -sf sce-pkg-config $(DESTDIR)/bin/orbis-pkg-config
 	ln -sf orbis-clang $(DESTDIR)/bin/orbis-as
@@ -109,7 +110,7 @@ install:
 	ln -sf llvm-ranlib $(DESTDIR)/bin/prospero-ranlib
 	ln -sf llvm-strip $(DESTDIR)/bin/prospero-strip
 	ln -sf sce-clang $(DESTDIR)/bin/prospero-clang
-	ln -sf sce-clang $(DESTDIR)/bin/prospero-clang++
+	ln -sf sce-clang++ $(DESTDIR)/bin/prospero-clang++
 	ln -sf sce-lld $(DESTDIR)/bin/prospero-lld
 	ln -sf sce-pkg-config $(DESTDIR)/bin/prospero-pkg-config
 	ln -sf sce-meson $(DESTDIR)/bin/prospero-meson
