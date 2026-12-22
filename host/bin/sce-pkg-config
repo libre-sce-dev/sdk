@@ -23,8 +23,8 @@ LIBRE_SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
 export PKG_CONFIG_DIR=
 export PKG_CONFIG_SYSROOT_DIR=${LIBRE_SCE_SDK}/${LIBRE_SCE_TARGET}
-export PKG_CONFIG_LIBDIR=${PKG_CONFIG_SYSROOT_DIR}/usr/lib/pkgconfig
-export PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+${PKG_CONFIG_PATH}:}${PKG_CONFIG_SYSROOT_DIR}/usr/libdata/pkgconfig
+export PKG_CONFIG_LIBDIR=${PKG_CONFIG_SYSROOT_DIR}/user/local/lib/pkgconfig
+export PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+${PKG_CONFIG_PATH}:}${PKG_CONFIG_SYSROOT_DIR}/user/local/libdata/pkgconfig
 
 # Needed by pkgconf-3, see https://man.archlinux.org/man/pkgconf.1.en#DESTDIR
 unset DESTDIR

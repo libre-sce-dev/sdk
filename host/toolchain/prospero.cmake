@@ -137,7 +137,7 @@ function(prospero_add_pkg target)
 
   foreach(module ${ARG_MODULES})
     get_filename_component(src ${module} ABSOLUTE
-                           BASE_DIR ${CMAKE_SYSROOT}/usr/lib)
+                           BASE_DIR ${CMAKE_SYSROOT}/user/local/lib)
     get_filename_component(name ${src} NAME)
     add_custom_command(OUTPUT ${app0}/sce_module/${name}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${app0}/sce_module

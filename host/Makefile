@@ -48,6 +48,7 @@ TOOLS := bin/sce-llvm \
          bin/orbis-elf2self \
          bin/orbis-mkgp4 \
          bin/orbis-mkpkg \
+         bin/orbis-mksfo \
          \
          bin/prospero-cmake \
          bin/prospero-deploy \
@@ -102,6 +103,7 @@ install:
 	ln -sf sce-clang++ $(DESTDIR)/bin/orbis-clang++
 	ln -sf sce-lld $(DESTDIR)/bin/orbis-ld
 	ln -sf sce-pkg-config $(DESTDIR)/bin/orbis-pkg-config
+	ln -sf sce-meson $(DESTDIR)/bin/orbis-meson
 	ln -sf orbis-clang $(DESTDIR)/bin/orbis-as
 
 	ln -sf llvm-ar $(DESTDIR)/bin/prospero-ar
