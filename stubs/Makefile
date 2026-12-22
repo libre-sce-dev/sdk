@@ -66,3 +66,6 @@ install: $(ORBIS_SHARED) $(PROSPERO_SHARED)
 	install -d $(DESTDIR)/prospero/lib
 	install $(ORBIS_SHARED) $(DESTDIR)/orbis/lib
 	install $(PROSPERO_SHARED) $(DESTDIR)/prospero/lib
+
+	ln -sf libSceLibcInternal.so $(DESTDIR)/prospero/lib/libc_stub_weak.so
+	ln -sf libkernel.so $(DESTDIR)/prospero/lib/libkernel_stub_weak.so
