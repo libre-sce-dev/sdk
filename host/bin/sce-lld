@@ -17,6 +17,7 @@
 
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 LLVM_BINDIR="$("${SCRIPT_DIR}/sce-llvm-config" --bindir)" || exit 1
+SCE_TARGET="$(basename "${BASH_SOURCE[0]}" | cut -d'-' -f1)"
+SYSROOT="${SCRIPT_DIR}/../${SCE_TARGET}"
 
-
-exec "${LLVM_BINDIR}/ld.lld" "${LLD_FLAGS[@]}" "$@"
+exec "${LLVM_BINDIR}/ld.lld" "$@" "-L${SYSROOT}/user/local/lib" "-L${SYSROOT}/lib"
