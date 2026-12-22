@@ -23,8 +23,13 @@ SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
 LIBS_C="-lc"
 LIBS_DEPS="-lkernel -lSceLibcInternal -lSceSysmodule -lSceNet"
-CRT="${SCRIPT_DIR}/../${LIBRE_SCE_TARGET}/lib/crt1.o"
+CRT=""
 INPUT=""
+
+# clang adds the crt files of the PS5 by itself, but not those of the PS4
+if [[ "${SCE_TARGET}" == "orbis" ]]; then
+    CRT="${SCRIPT_DIR}/../orbis/lib/crt1.o"
+fi
 
 for ARG in "$@"; do
     case "${ARG}" in
@@ -38,7 +43,7 @@ for ARG in "$@"; do
         -nostartfiles|-c|-S|-E)
             CRT="";;
         -shared)
-            CRT="${SCRIPT_DIR}/../${SCE_TARGET}/lib/crtbeginS.o";;
+            CRT="${CRT:+${SCRIPT_DIR}/../orbis/lib/crtbeginS.o}";;
         -?*)
             ;;
         *)
@@ -59,4 +64,4 @@ exec -a "${SCRIPT_NAME}" "${LLVM_BINDIR}/clang" \
      --config "${SCRIPT_DIR}/../toolchain/${SCE_TARGET}-clang.cfg" \
      --start-no-unused-arguments ${LIBS_C} --end-no-unused-arguments \
      "$@" \
-     --start-no-unused-arguments ${LIBS_CRT} ${LIBS_DEPS} --end-no-unused-arguments
+     --start-no-unused-arguments ${CRT:+-x none "${CRT}"} ${LIBS_DEPS} --end-no-unused-arguments
