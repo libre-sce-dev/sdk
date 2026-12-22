@@ -45,7 +45,6 @@ TOOLS := bin/sce-llvm \
          bin/orbis-cmake \
          bin/orbis-deploy \
          bin/orbis-elf2self \
-         bin/orbis-ld \
          bin/orbis-mkgp4 \
          bin/orbis-mkpkg \
          \
@@ -100,7 +99,7 @@ install:
 	ln -sf llvm-strip $(DESTDIR)/bin/orbis-strip
 	ln -sf sce-clang $(DESTDIR)/bin/orbis-clang
 	ln -sf sce-clang $(DESTDIR)/bin/orbis-clang++
-	ln -sf sce-lld $(DESTDIR)/bin/prospero-ld
+	ln -sf sce-lld $(DESTDIR)/bin/orbis-ld
 	ln -sf sce-pkg-config $(DESTDIR)/bin/orbis-pkg-config
 	ln -sf orbis-clang $(DESTDIR)/bin/orbis-as
 
