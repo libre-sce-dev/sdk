@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # encoding: utf-8
-# Copyright (C) 2025 John Törnblom
+# Copyright (C) 2026 John Törnblom
 #
 # This program is free software; you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by
@@ -17,7 +17,7 @@
 # <http://www.gnu.org/licenses/>.
 
 '''
-Generate the C code of a stub library, or its version script, from a .sprx file of the PS4 or the PS5.
+Generate the C code for a PS4 or PS5 sprx stub library, or its version script.
 '''
 
 import argparse
@@ -33,18 +33,20 @@ PT_SCE_DYNLIBDATA = 0x61000000
 
 DT_STRTAB = 5
 DT_STRSZ = 10
-DT_SCE_MODULE_INFO = 0x6100000D
-DT_SCE_EXPORT_LIB = 0x61000013
+DT_SCE_MODULE_INFO_ORBIS = 0x6100000D
+DT_SCE_MODULE_INFO_PROSPERO = 0x61000043
+DT_SCE_EXPORT_LIB_ORBIS = 0x61000013
+DT_SCE_EXPORT_LIB_PROSPERO = 0x61000047
 DT_SCE_STRTAB = 0x61000035
 DT_SCE_SYMTAB = 0x61000039
 DT_SCE_SYMTABSZ = 0x6100003F
-DT_SCE_MODULE_INFO_PS5 = 0x61000043
-DT_SCE_EXPORT_LIB_PS5 = 0x61000047
+
 
 # The database of symbol names, with a NID and a name on each line
 NID_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'aerolib.csv')
 
 ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-'
+
 
 tmpl_func = string.Template('''
 asm(".global $name\\n"
@@ -64,10 +66,14 @@ def read_nids():
 
 
 def decode_id(text):
-    '''A module or library id from a symbol name (NID#<library>#<module>) in base 64: B is 1, BA is 64.'''
+    '''
+    A module or library id from a symbol name (NID#<library>#<module>) in
+    base 64: B is 1, BA is 64.
+    '''
     value = 0
     for c in text:
         value = value * 64 + ID_ALPHABET.index(c)
+
     return value
 
 
@@ -76,21 +82,29 @@ def cstr(data, offset):
 
 
 def library_versions(tags, strings, module_tag, library_tag):
-    '''The version "<module>/<library>" that each library id stands for.'''
+    '''
+    The version "<module>/<library>" that each library id stands for.
+    '''
     # Name offset in the low 32 bits, id in the high 16
-    modules = [cstr(strings, val & 0xFFFFFFFF) for tag, val in tags if tag == module_tag]
+    modules = [cstr(strings, val & 0xFFFFFFFF)
+               for tag, val in tags if tag == module_tag]
+
     return {val >> 48: modules[0] + '/' + cstr(strings, val & 0xFFFFFFFF)
             for tag, val in tags if modules and tag == library_tag}
 
 
-def ps4_symbols(elf, dynamic, tables):
-    '''Yield the name and entry of each symbol, and the version that each library id stands for.'''
+def orbis_symbols(elf, dynamic, tables):
+    '''
+    Yield the name and entry of each symbol, and the version that each library
+    id stands for.
+    '''
     tags = list(struct.iter_unpack('<QQ', dynamic.data()))
     first = dict(reversed(tags))
     data = tables.data()
     strings = data[first.get(DT_SCE_STRTAB, 0):]
 
-    versions = library_versions(tags, strings, DT_SCE_MODULE_INFO, DT_SCE_EXPORT_LIB)
+    versions = library_versions(tags, strings, DT_SCE_MODULE_INFO_ORBIS,
+                                DT_SCE_EXPORT_LIB_ORBIS)
 
     symbol = elf.structs.Elf_Sym
     start = tables['p_offset'] + first.get(DT_SCE_SYMTAB, 0)
@@ -99,20 +113,26 @@ def ps4_symbols(elf, dynamic, tables):
         yield cstr(strings, entry['st_name']), entry, versions
 
 
-def ps5_symbols(elf, dynamic):
-    '''Like ps4_symbols(), but the tables of the PS5 are in its loaded segments.'''
+def prospero_symbols(elf, dynamic):
+    '''
+    Like orbis_symbols(), but the tables of the PS5 are in its loaded segments.
+    '''
     tags = list(struct.iter_unpack('<QQ', dynamic.data()))
     first = dict(reversed(tags))
     elf.stream.seek(next(elf.address_offsets(first[DT_STRTAB])))
     strings = elf.stream.read(first[DT_STRSZ])
-    versions = library_versions(tags, strings, DT_SCE_MODULE_INFO_PS5, DT_SCE_EXPORT_LIB_PS5)
+    versions = library_versions(tags, strings, DT_SCE_MODULE_INFO_PROSPERO,
+                                DT_SCE_EXPORT_LIB_PROSPERO)
 
     for sym in dynamic.iter_symbols():
         yield sym.name, sym.entry, versions
 
 
 def exports(filename):
-    '''Map the type of symbols to (name, "<module>/<library>" or None) of those exported.'''
+    '''
+    Map the type of symbols to (name, "<module>/<library>" or None)
+    of those exported.
+    '''
     nids = read_nids()
     found = {'STT_FUNC': [], 'STT_OBJECT': []}
 
@@ -121,13 +141,15 @@ def exports(filename):
         segments = {s['p_type']: s for s in elf.iter_segments()}
         dynamic = segments['PT_DYNAMIC']
         if PT_SCE_DYNLIBDATA in segments:
-            symbols = ps4_symbols(elf, dynamic, segments[PT_SCE_DYNLIBDATA])
+            symbols = orbis_symbols(elf, dynamic, segments[PT_SCE_DYNLIBDATA])
         else:
-            symbols = ps5_symbols(elf, dynamic)
+            symbols = prospero_symbols(elf, dynamic)
 
         for symname, entry, versions in symbols:
             info = entry['st_info']
-            if entry['st_shndx'] == 'SHN_UNDEF' or info['bind'] == 'STB_LOCAL' or info['type'] not in found:
+            if (entry['st_shndx'] == 'SHN_UNDEF' or
+                info['bind'] == 'STB_LOCAL' or
+                info['type'] not in found):
                 continue
             if symname.count('#') != 2:
                 continue
@@ -136,13 +158,17 @@ def exports(filename):
             if nid not in nids:
                 logging.warning('skipping unknown NID %s', nid)
                 continue
-            found[info['type']].append((nids[nid], versions.get(decode_id(library))))
+            found[info['type']].append((nids[nid],
+                                        versions.get(decode_id(library))))
 
     return found
 
 
 def versioned(syms):
-    '''Map each name to one version: preferably of the library named like the module, else the first one.'''
+    '''
+    Map each name to one version: preferably of the library named like the
+    module, else the first one.
+    '''
     candidates = {}
     for name, version in syms:
         candidates.setdefault(name, set()).add(version)
@@ -156,7 +182,10 @@ def versioned(syms):
 
 
 def version_script(syms):
-    '''A version script for ld.lld, as elf2self reads the module and library of symbols from their versions.'''
+    '''
+    A version script for ld.lld, as elf2self reads the module and library of
+    symbols from their versions.
+    '''
     nodes = {}
     for name, version in sorted(syms.items()):
         if version:
