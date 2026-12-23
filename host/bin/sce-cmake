@@ -15,8 +15,11 @@
 # along with this program; see the file COPYING. If not see
 # <http://www.gnu.org/licenses/>.
 
+SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
-export CMAKE_TOOLCHAIN_FILE="${SCRIPT_DIR}/../toolchain/prospero.cmake"
+LIBRE_SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
+
+export CMAKE_TOOLCHAIN_FILE="${SCRIPT_DIR}/../toolchain/${LIBRE_SCE_TARGET}.cmake"
 
 exec cmake "$@"

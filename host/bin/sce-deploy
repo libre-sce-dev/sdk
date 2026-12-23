@@ -15,8 +15,8 @@
 # along with this program; see the file COPYING. If not see
 # <http://www.gnu.org/licenses/>
 
-HOST="${PS4_HOST}"
-PORT="${PS4_PORT:-9021}"
+HOST=""
+PORT="9021"
 INTERACTIVE=""
 
 show_help() {
@@ -24,8 +24,8 @@ show_help() {
 Usage: $(basename "$0") -h HOST [-p PORT] [-i] SELF_PATH_OR_URI
 
 Options:
-  -h HOST        Set the host address (defaults to \$PS4_HOST)
-  -p PORT        Set the port (defaults to \$PS4_PORT if set, else 9021)
+  -h HOST        Set the host address
+  -p PORT        Set the port (defaults to 9021)
   -i             Enable interactive mode (append /dev/stdin to signed ELF)
   -H, --help     Show this help message and exit
 

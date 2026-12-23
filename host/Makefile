@@ -37,30 +37,15 @@ TOOLCHAINS := toolchain/sce-clang.cfg \
 
 TOOLS := bin/sce-llvm \
          bin/sce-llvm-config \
-         bin/sce-clang \
-         bin/sce-clang++ \
-         bin/sce-lld \
-         bin/sce-pkg-config \
-         bin/sce-meson \
          \
-         bin/orbis-cmake \
-         bin/orbis-deploy \
          bin/orbis-elf2self \
          bin/orbis-mkgp4 \
          bin/orbis-mkpkg \
          bin/orbis-mksfo \
          \
-         bin/prospero-cmake \
-         bin/prospero-deploy \
          bin/prospero-elf2self \
          bin/prospero-mkgp5 \
          bin/prospero-mkpkg
-
-LDSCRIPTS := ldscripts/prospero-main.script \
-             ldscripts/prospero-prx.script \
-             \
-             ldscripts/orbis-main.script \
-             ldscripts/orbis-prx.script
 
 
 .PHONY: all clean install
@@ -84,36 +69,23 @@ install:
 	install -m 644 ldscripts/prospero-main.script $(DESTDIR)/prospero/lib/main.script
 	install -m 644 ldscripts/prospero-prx.script  $(DESTDIR)/prospero/lib/prx.script
 
-	ln -sf sce-llvm $(DESTDIR)/bin/llvm-ar
-	ln -sf sce-llvm $(DESTDIR)/bin/llvm-nm
-	ln -sf sce-llvm $(DESTDIR)/bin/llvm-objcopy
-	ln -sf sce-llvm $(DESTDIR)/bin/llvm-ranlib
-	ln -sf sce-llvm $(DESTDIR)/bin/llvm-strip
-	ln -sf sce-llvm $(DESTDIR)/bin/clang
-	ln -sf sce-llvm $(DESTDIR)/bin/clang++
-	ln -sf sce-llvm $(DESTDIR)/bin/clang-cpp
-	ln -sf sce-llvm $(DESTDIR)/bin/ld.lld
+	for F in llvm-ar llvm-nm llvm-objcopy llvm-ranlib llvm-strip \
+	         clang clang++ clang-cpp ld.lld; do \
+		ln -sf sce-llvm $(DESTDIR)/bin/$$F || exit 1; \
+	done
 
-	ln -sf llvm-ar $(DESTDIR)/bin/orbis-ar
-	ln -sf llvm-nm $(DESTDIR)/bin/orbis-nm
-	ln -sf llvm-objcopy $(DESTDIR)/bin/orbis-objcopy
-	ln -sf llvm-ranlib $(DESTDIR)/bin/orbis-ranlib
-	ln -sf llvm-strip $(DESTDIR)/bin/orbis-strip
-	ln -sf sce-clang $(DESTDIR)/bin/orbis-clang
-	ln -sf sce-clang++ $(DESTDIR)/bin/orbis-clang++
-	ln -sf sce-lld $(DESTDIR)/bin/orbis-ld
-	ln -sf sce-pkg-config $(DESTDIR)/bin/orbis-pkg-config
-	ln -sf sce-meson $(DESTDIR)/bin/orbis-meson
+	for F in ar nm objcopy ranlib strip; do \
+		ln -sf llvm-$$F $(DESTDIR)/bin/orbis-$$F || exit 1; \
+		ln -sf llvm-$$F $(DESTDIR)/bin/prospero-$$F || exit 1; \
+	done
+
 	ln -sf orbis-clang $(DESTDIR)/bin/orbis-as
-
-	ln -sf llvm-ar $(DESTDIR)/bin/prospero-ar
-	ln -sf llvm-nm $(DESTDIR)/bin/prospero-nm
-	ln -sf llvm-objcopy $(DESTDIR)/bin/prospero-objcopy
-	ln -sf llvm-ranlib $(DESTDIR)/bin/prospero-ranlib
-	ln -sf llvm-strip $(DESTDIR)/bin/prospero-strip
-	ln -sf sce-clang $(DESTDIR)/bin/prospero-clang
-	ln -sf sce-clang++ $(DESTDIR)/bin/prospero-clang++
-	ln -sf sce-lld $(DESTDIR)/bin/prospero-lld
-	ln -sf sce-pkg-config $(DESTDIR)/bin/prospero-pkg-config
-	ln -sf sce-meson $(DESTDIR)/bin/prospero-meson
 	ln -sf prospero-clang $(DESTDIR)/bin/prospero-as
+
+	for F in clang clang++ pkg-config cmake meson deploy; do \
+		install -m 755 bin/sce-$$F $(DESTDIR)/bin/orbis-$$F || exit 1; \
+		install -m 755 bin/sce-$$F $(DESTDIR)/bin/prospero-$$F || exit 1; \
+	done
+
+	install -m 755 bin/sce-lld $(DESTDIR)/bin/orbis-ld
+	install -m 755 bin/sce-lld $(DESTDIR)/bin/prospero-lld
