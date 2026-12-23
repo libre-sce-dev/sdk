@@ -1,4 +1,4 @@
-name: build
+name: ubuntu-latest
 
 on:
   push:
@@ -11,12 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ps4-homebrew, ps5-homebrew, ps4-payload, ps5-payload]
-
     steps:
+
     - name: Checkout
       uses: actions/checkout@v4
 
@@ -27,17 +23,17 @@ jobs:
         sudo apt install -y cmake meson
 
     - name: Build SDK and samples
-      run: ./ci.sh ${{ matrix.platform }}
+      run: ./ci.sh
       env:
-        DESTDIR: ${{ runner.temp }}/${{ matrix.platform }}-sdk
+        DESTDIR: ${{ runner.temp }}/libre-sce-sdk
         LLVM_CONFIG: llvm-config-21
 
     - name: Bundle SDK
-      run: tar czf ${{ matrix.platform }}-sdk.tar.gz -C ${{ runner.temp }} ${{ matrix.platform }}-sdk
+      run: tar czf libre-sce-sdk.tar.gz -C ${{ runner.temp }} libre-sce-sdk
 
     - name: Upload SDK
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ matrix.platform }}-sdk
-        path: ${{ matrix.platform }}-sdk.tar.gz
+        name: libre-sce-sdk
+        path: libre-sce-sdk.tar.gz
         if-no-files-found: error
