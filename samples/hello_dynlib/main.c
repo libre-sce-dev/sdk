@@ -35,9 +35,8 @@ hexdump(uint8_t* buf, size_t size) {
 
 
 int main() {
-  uint8_t buf[0x40];
+  uint8_t buf[0x40] = {0};
 
-  memset(buf, 0, sizeof(buf));
   if(!sceRandomGetRandomNumber(buf, sizeof(buf))) {
     hexdump(buf, sizeof(buf));
   }
