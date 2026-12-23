@@ -18,8 +18,8 @@
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 
-LIBRE_SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
+SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
-export CMAKE_TOOLCHAIN_FILE="${SCRIPT_DIR}/../toolchain/${LIBRE_SCE_TARGET}.cmake"
+export CMAKE_TOOLCHAIN_FILE="${SCRIPT_DIR}/../toolchain/${SCE_TARGET}.cmake"
 
 exec cmake "$@"
