@@ -15,56 +15,65 @@
 # along with this program; see the file COPYING. If not see
 # <http://www.gnu.org/licenses/>.
 
-# Builds an SDK and its samples: ./ci.sh ps4-homebrew|ps5-homebrew|ps4-payload|ps5-payload
+set -ex
 
-set -e
-cd "$(dirname "${BASH_SOURCE[0]}")"
+SCRIPTDIR="${BASH_SOURCE[0]}"
+SCRIPTDIR="$(dirname "${SCRIPTDIR}")"
 
-TMP=$(mktemp -d)
-trap 'rm -rf -- "$TMP"' EXIT
-export DESTDIR=${DESTDIR:-$TMP/sdk}
+export DESTDIR=$(mktemp -d)
+trap 'rm -rf -- "$DESTDIR"' EXIT
 
-PLATFORM=$1
-case "$PLATFORM" in
-    ps4-homebrew)
-	export PS4_HOMEBREW_SDK=$DESTDIR
-	TOOLCHAIN=orbis.sh;;
-    ps5-homebrew)
-	export PS5_HOMEBREW_SDK=$DESTDIR
-	TOOLCHAIN=prospero.sh;;
-    ps4-payload)
-	export PS4_PAYLOAD_SDK=$DESTDIR
-	TOOLCHAIN=orbis.sh;;
-    ps5-payload)
-	export PS5_PAYLOAD_SDK=$DESTDIR
-	TOOLCHAIN=prospero.sh;;
-    *)
-	echo "Usage: $0 ps4-homebrew|ps5-homebrew|ps4-payload|ps5-payload" >&2
-	exit 1;;
-esac
+make clean install
+export LIBRE_SCE_SDK=$DESTDIR
 
-make PLATFORM="$PLATFORM" clean
-make PLATFORM="$PLATFORM" install
+MAKE_SAMPLES=("hello_dynlib"
+	      "hello_world")
 
-source "$DESTDIR/toolchain/$TOOLCHAIN"
+CMAKE_SAMPLES=("hello_cmake"
+	      )
 
-cp -r "samples/$PLATFORM" "$TMP/samples"
-CMAKE_CONFIG_ARGS=()
-CMAKE_BUILD_ARGS=()
-if [[ "$PLATFORM" = *-payload ]]; then # c++ payloads need libcxx, from pacbrew
-    rm -r "$TMP"/samples/hello_cxx*
-    CMAKE_CONFIG_ARGS=(-DCMAKE_CXX_COMPILER_WORKS=ON)
-    CMAKE_BUILD_ARGS=(--target hello_c)
-fi
+MESON_SAMPLES=("hello_meson"
+	      )
 
-for SAMPLE in "$TMP"/samples/*/; do
-    if [ -e "$SAMPLE/CMakeLists.txt" ]; then
-	$CMAKE -S "$SAMPLE" -B "$SAMPLE/build" "${CMAKE_CONFIG_ARGS[@]}"
-	$CMAKE --build "$SAMPLE/build" "${CMAKE_BUILD_ARGS[@]}"
-    elif [ -e "$SAMPLE/meson.build" ]; then
-	$MESON setup "$SAMPLE" "$SAMPLE/build"
-	$MESON compile -C "$SAMPLE/build"
-    else
-	$MAKE -C "$SAMPLE" clean all
-    fi
+# Makefile samples
+for SAMPLE in "${MAKE_SAMPLES[@]}"; do
+    make -C $LIBRE_SCE_SDK/samples/$SAMPLE clean all
+done
+
+
+# CMake samples
+for SAMPLE in "${CMAKE_SAMPLES[@]}"; do
+    $LIBRE_SCE_SDK/bin/orbis-cmake \
+	-S $LIBRE_SCE_SDK/samples/$SAMPLE \
+	-B $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+
+    $LIBRE_SCE_SDK/bin/orbis-cmake \
+	--build $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+
+    $LIBRE_SCE_SDK/bin/prospero-cmake \
+	-S $LIBRE_SCE_SDK/samples/$SAMPLE \
+	-B $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
+
+    $LIBRE_SCE_SDK/bin/prospero-cmake \
+	--build $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
+done
+
+
+#
+# Meson samples
+#
+for SAMPLE in "${MESON_SAMPLES[@]}"; do
+    $LIBRE_SCE_SDK/bin/orbis-meson \
+	setup $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4 \
+	$LIBRE_SCE_SDK/samples/$SAMPLE
+
+    $LIBRE_SCE_SDK/bin/orbis-meson \
+	compile -C $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+
+    $LIBRE_SCE_SDK/bin/prospero-meson \
+	setup $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5 \
+	$LIBRE_SCE_SDK/samples/$SAMPLE
+
+    $LIBRE_SCE_SDK/bin/prospero-meson \
+	compile -C $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
 done
