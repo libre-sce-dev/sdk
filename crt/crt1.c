@@ -206,7 +206,9 @@ _start(long *ap, void (*cleanup)(void)) {
 
   exit_code = rtld_init();
 
-  atexit(cleanup);
+  if(cleanup) {
+    atexit(cleanup);
+  }
   atexit(_fini);
 
   // make stderr unbuffered (like on freebsd)
