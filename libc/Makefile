@@ -97,7 +97,9 @@ $(EMPTY_LIBS):
 # programs would clash with it.
 %/nls/msgcat.o: EXTRA := -Dcache=__msgcat_cache
 
-%/src/jemalloc.o: EXTRA := -Dreadlink=__sce_malloc_readlink
+# See sce/malloc_conf.c and sce/malloc.c.
+%/src/jemalloc.o: EXTRA := -Dreadlink=__sce_malloc_readlink \
+	-include include/je_malloc.h
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
 %/gen/opendir.o: EXTRA := -include include/opendir.h
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h

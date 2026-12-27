@@ -738,6 +738,7 @@ SCE_SOURCES += sce/if_data.c
 SCE_SOURCES += sce/init_env.c
 SCE_SOURCES += sce/interposing.c
 SCE_SOURCES += sce/locale_name.c
+SCE_SOURCES += sce/malloc.c
 SCE_SOURCES += sce/malloc_conf.c
 SCE_SOURCES += sce/netdb.c
 SCE_SOURCES += sce/passwd.c
