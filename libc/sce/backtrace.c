@@ -52,10 +52,10 @@ format_symbol(char *buf, size_t size, const void *addr) {
   Dl_info dli;
 
   if(!dladdr(addr, &dli)) {
-    return snprintf(buf, size, "? [0x%p]", addr);
+    return snprintf(buf, size, "? [%p]", addr);
   }
 
-  return snprintf(buf, size, "%s(%s+0x%p) [0x%p]", dli.dli_fname,
+  return snprintf(buf, size, "%s(%s+%p) [%p]", dli.dli_fname,
                   dli.dli_sname ? dli.dli_sname : "",
                   (void*)(addr - dli.dli_fbase), addr);
 }

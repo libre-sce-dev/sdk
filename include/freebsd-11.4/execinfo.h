@@ -32,6 +32,7 @@
 #ifndef _EXECINFO_H_
 #define _EXECINFO_H_
 
+#include <sys/cdefs.h>	/* clang has its own stddef.h, which leaves it out */
 #include <stddef.h>
 
 __BEGIN_DECLS
