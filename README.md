@@ -39,4 +39,4 @@ explanation.
 Unless otherwhise explicitly stated inside a file, all files are licensed under
 the GPLv3+.
 
-[issues]: https://github.com/ps5-payload-dev/sdk/issues/new
+[issues]: https://github.com/libre-sce-dev/sdk/issues/new
