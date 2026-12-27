@@ -5,8 +5,7 @@ A free and open source homebrew SDK for jailbroken PS4 and PS5 consoles.
 ## Known issues
 The SDK contains some AI slop that needs to be reviewed and leaned up.
 
-
-## Reporting Bugs and Contributing
+## Reporting bugs and making contributions
 If you encounter a problem with the SDK, please [file a GitHub issue][issues].
 Before opening an issue, please:
 - Search existing issues to avoid duplicates.
@@ -25,13 +24,13 @@ We welcome contributions, including those developed with the assistance of AI
 tools. However, contributors are responsible for the quality, correctness, and
 maintainability of their submissions. We do not accept automatically generated
 or low-effort issues and pull requests. In particular:
-- Do not submit AI-generated bug reports without manually verifying that the
-  described problem actually exists.
-- Do not submit AI-generated code without understanding, testing, and reviewing.
-- Do not submit bulk-generated issues or pull requests. Eatch PR should address
-  a single issue.
-- Ensure that every contribution addresses a real problem or provides a clearly
-  justified improvement.
+ - Manually verify that the problem exists before reporting it.
+ - Write the report in your own words.
+ - Do not submit AI-generated code without understanding, testing, and reviewing it.
+ - Do not submit bulk-generated issues or pull requests. Each PR should address
+   a single issue.
+ - Ensure that every contribution addresses a real problem or provides a clearly
+   justified improvement.
 
 Issues and PRs that do not meet these guidelines will be closed without further
 explanation.
