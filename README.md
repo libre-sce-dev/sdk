@@ -21,11 +21,10 @@ please open an issue first so we can discuss the proposed changes. This helps
 ensure that the proposed solution aligns with the project's goals before you
 invest time implementing it.
 
-**Quality over quantity:** We welcome contributions, including those developed
-with the assistance of AI tools. However, contributors are responsible for the
-quality, correctness, and maintainability of their submissions. We do not accept
-automatically generated or low-effort issues and pull requests.
-In particular:
+We welcome contributions, including those developed with the assistance of AI
+tools. However, contributors are responsible for the quality, correctness, and
+maintainability of their submissions. We do not accept automatically generated
+or low-effort issues and pull requests. In particular:
 - Do not submit AI-generated bug reports without manually verifying that the
   described problem actually exists.
 - Do not submit AI-generated code without understanding, testing, and reviewing.
@@ -34,8 +33,8 @@ In particular:
 - Ensure that every contribution addresses a real problem or provides a clearly
   justified improvement.
 
-Issues and pull requests that do not meet these guidelines will be closed without
-further explanation.
+Issues and PRs that do not meet these guidelines will be closed without further
+explanation.
 
 ## License
 Unless otherwhise explicitly stated inside a file, all files are licensed under
