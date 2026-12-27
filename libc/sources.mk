@@ -723,6 +723,7 @@ FREEBSD_SOURCES += lib/libc/uuid/uuid_to_string.c
 SCE_SOURCES += sce/accept4.c
 SCE_SOURCES += sce/backtrace.c
 SCE_SOURCES += sce/cxa_thread_atexit.c
+SCE_SOURCES += sce/dirblksiz.c
 SCE_SOURCES += sce/dlfcn.c
 SCE_SOURCES += sce/faccessat.c
 SCE_SOURCES += sce/fcntl.c

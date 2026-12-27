@@ -219,6 +219,8 @@ test_files(void) {
 static int
 test_directory(void) {
   struct dirent *e;
+  struct stat st;
+  char buf[100];
   int found = 0;
   char *end;
   DIR *dir;
@@ -230,11 +232,16 @@ test_directory(void) {
   CHECK((end=strrchr(path, '/')));
   *end = 0;
   CHECK((dir=opendir(path)));
+  CHECK(!fstat(dirfd(dir), &st));
+  snprintf(buf, sizeof(buf), "blocks of %d bytes, ", (int)st.st_blksize);
+  print(buf);
+  errno = 0;
   while((e=readdir(dir))) {
     if(!strcmp(e->d_name, end + 1)) {
       found = 1;
     }
   }
+  CHECK(!errno);
   CHECK(!closedir(dir));
   *end = '/';
   CHECK(!unlink(path));

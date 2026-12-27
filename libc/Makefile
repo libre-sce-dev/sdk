@@ -99,6 +99,7 @@ $(EMPTY_LIBS):
 
 %/src/jemalloc.o: EXTRA := -Dreadlink=__sce_malloc_readlink
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
+%/gen/opendir.o: EXTRA := -include include/opendir.h
 %/gen/posix_spawn.o: EXTRA := -include include/posix_spawn.h
 %/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
 
