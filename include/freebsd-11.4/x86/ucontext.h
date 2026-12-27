@@ -149,17 +149,18 @@ typedef struct __mcontext {
 	long	mc_ownedfp;
 #ifdef __SCE__
 	/*
-	 * The PS5 kernel has four more fields here than FreeBSD 9.
+	 * The PS4 and PS5 kernels have four more fields here than
+	 * FreeBSD 11.4.
 	 */
 	__register_t	mc_lbrfrom;	/* IP of the last taken branch */
 	__register_t	mc_lbrto;	/* target IP of that branch */
 	__register_t	mc_hwexc;	/* x86 exception vector | (error << 8) */
 	__register_t	mc_hwaddr;	/* fault address on #PF, 1 on #BP */
 	/*
-	 * See <machine/fpu.h> for the internals of mc_fpstate[]. The PS5
-	 * kernel saves an XSAVE area with the AVX state here: 832 bytes,
-	 * not FreeBSD 9's 512-byte FXSAVE area. That makes mcontext_t
-	 * 1152 bytes, which is what the kernel puts in mc_len.
+	 * See <machine/fpu.h> for the internals of mc_fpstate[]. The PS4
+	 * and PS5 kernels save an XSAVE area with the AVX state here: 832
+	 * bytes, not FreeBSD 11.4's 512-byte FXSAVE area. That makes
+	 * mcontext_t 1152 bytes, which is what the kernels put in mc_len.
 	 */
 	long	mc_fpstate[104] __aligned(16);
 #else

@@ -388,10 +388,9 @@ int	 vdprintf(int, const char * __restrict, __va_list) __printflike(2, 0);
  *      _WITH_DPRINTF, respectively
  *   b) the app has requested a POSIX.1-2008 environment via _POSIX_C_SOURCE
  *   c) the app defines a GNUism such as _BSD_SOURCE or _GNU_SOURCE
- *   d) the app is for one of the consoles, as in FreeBSD 12 and later
  */
 #ifndef _WITH_GETLINE
-#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE) || defined(__SCE__)
+#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE)
 #define	_WITH_GETLINE
 #elif defined(_POSIX_C_SOURCE)
 #if _POSIX_C_SOURCE >= 200809
@@ -405,7 +404,7 @@ ssize_t	 getline(char ** __restrict, size_t * __restrict, FILE * __restrict);
 #endif
 
 #ifndef _WITH_DPRINTF
-#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE) || defined(__SCE__)
+#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE)
 #define	_WITH_DPRINTF
 #elif defined(_POSIX_C_SOURCE)
 #if _POSIX_C_SOURCE >= 200809

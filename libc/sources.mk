@@ -720,6 +720,10 @@ FREEBSD_SOURCES += lib/libc/uuid/uuid_is_nil.c
 FREEBSD_SOURCES += lib/libc/uuid/uuid_stream.c
 FREEBSD_SOURCES += lib/libc/uuid/uuid_to_string.c
 
+# From FreeBSD 13.1, on top of what the kernels have
+SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_getaffinity.c
+SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_setaffinity.c
+
 SCE_SOURCES += sce/accept4.c
 SCE_SOURCES += sce/backtrace.c
 SCE_SOURCES += sce/cxa_thread_atexit.c
@@ -742,7 +746,6 @@ SCE_SOURCES += sce/ppoll.c
 SCE_SOURCES += sce/pthread_cancel.c
 SCE_SOURCES += sce/readlinkat.c
 SCE_SOURCES += sce/recvfrom.c
-SCE_SOURCES += sce/sched_affinity.c
 SCE_SOURCES += sce/semctl.c
 SCE_SOURCES += sce/shell_path.c
 SCE_SOURCES += sce/socket.c

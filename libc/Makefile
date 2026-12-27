@@ -23,7 +23,7 @@ L := $(F)/lib/libc
 CFLAGS := -std=gnu99 -O2 -fPIC -fno-builtin -fno-short-wchar -nostdinc
 CFLAGS += -fno-visibility-from-dllstorageclass -fvisibility=default
 CFLAGS += -fno-strict-aliasing -ffunction-sections -fdata-sections
-CFLAGS += -isystem ../include/freebsd-11.4
+CFLAGS += -isystem ../include/freebsd-11.4 -isystem ../include/freebsd-13.1
 CFLAGS += -idirafter $(shell $(CC) -print-resource-dir)/include
 
 SCE_CFLAGS := $(CFLAGS) -Wall -Werror -Wno-pointer-sign -Iinclude

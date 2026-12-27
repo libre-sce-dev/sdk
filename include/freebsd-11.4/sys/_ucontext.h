@@ -43,8 +43,8 @@ typedef struct __ucontext {
 	__sigset_t	uc_sigmask;
 #ifdef __SCE__
 	/*
-	 * The PS5 kernel has 48 more bytes here than FreeBSD 9 does, so
-	 * uc_mcontext starts at offset 64, not 16.
+	 * The PS4 and PS5 kernels have 48 more bytes here than FreeBSD
+	 * 11.4 does, so uc_mcontext starts at offset 64, not 16.
 	 */
 	int		__spare_sce__[12];
 #endif
