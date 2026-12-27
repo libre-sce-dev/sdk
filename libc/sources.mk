@@ -734,6 +734,7 @@ SCE_SOURCES += sce/fcntl.c
 SCE_SOURCES += sce/fork.c
 SCE_SOURCES += sce/getpagesizes.c
 SCE_SOURCES += sce/grp.c
+SCE_SOURCES += sce/if_data.c
 SCE_SOURCES += sce/init_env.c
 SCE_SOURCES += sce/interposing.c
 SCE_SOURCES += sce/locale_name.c

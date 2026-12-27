@@ -41,3 +41,7 @@ void __sce_spawn_exit(int error) __dead2;
 
 #define rfork(flags)  __sce_spawn(_posix_spawn_thr, &psa, &psa.error)
 #define _exit(status) __sce_spawn_exit(psa->error)
+
+// Used after an error, when the child may still be on its way out.
+#undef  _waitpid
+#define _waitpid(pid, status, options) waitpid(pid, status, 0)

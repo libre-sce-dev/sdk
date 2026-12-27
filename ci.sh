@@ -35,6 +35,7 @@ cp -r $LIBRE_SCE_SDK/samples $SAMPLES
 
 MAKE_SAMPLES=("hello_dynlib"
 	      "hello_world"
+	      "libc_sys_test"
 	      "libc_test")
 
 CMAKE_SAMPLES=("hello_cmake"

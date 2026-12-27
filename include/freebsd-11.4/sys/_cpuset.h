@@ -38,7 +38,11 @@
 #define	CPU_SETSIZE	MAXCPU
 #endif
 
+#ifdef __SCE__	/* the PS4 and PS5 reject larger sets, as FreeBSD 9 does */
+#define	CPU_MAXSIZE	128
+#else
 #define	CPU_MAXSIZE	256
+#endif
 
 #ifndef	CPU_SETSIZE
 #define	CPU_SETSIZE	CPU_MAXSIZE
