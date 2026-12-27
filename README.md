@@ -3,7 +3,7 @@
 A free and open source homebrew SDK for jailbroken PS4 and PS5 consoles.
 
 ## Known issues
-The SDK contains some AI slop that needs to be reviewed and leaned up.
+The SDK contains some AI slop that needs to be reviewed and cleaned up.
 
 ## Reporting bugs and making contributions
 If you encounter a problem with the SDK, please [file a GitHub issue][issues].
