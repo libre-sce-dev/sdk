@@ -20,11 +20,18 @@ set -e
 SCRIPTDIR="${BASH_SOURCE[0]}"
 SCRIPTDIR="$(dirname "${SCRIPTDIR}")"
 
-export DESTDIR=$(mktemp -d)
-trap 'rm -rf -- "$DESTDIR"' EXIT
+TMP=$(mktemp -d)
+trap 'rm -rf -- "$TMP"' EXIT
+
+# Kept if it is set, e.g. by the workflow that uploads the SDK
+export DESTDIR=${DESTDIR:-$TMP/sdk}
 
 make clean install
 export LIBRE_SCE_SDK=$DESTDIR
+
+# Build in a copy, to keep what is built out of the SDK
+SAMPLES=$TMP/samples
+cp -r $LIBRE_SCE_SDK/samples $SAMPLES
 
 MAKE_SAMPLES=("hello_dynlib"
 	      "hello_world"
@@ -38,25 +45,25 @@ MESON_SAMPLES=("hello_meson"
 
 # Makefile samples
 for SAMPLE in "${MAKE_SAMPLES[@]}"; do
-    make -C $LIBRE_SCE_SDK/samples/$SAMPLE clean all
+    make -C $SAMPLES/$SAMPLE clean all
 done
 
 
 # CMake samples
 for SAMPLE in "${CMAKE_SAMPLES[@]}"; do
     $LIBRE_SCE_SDK/bin/orbis-cmake \
-	-S $LIBRE_SCE_SDK/samples/$SAMPLE \
-	-B $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+	-S $SAMPLES/$SAMPLE \
+	-B $SAMPLES/$SAMPLE/build-ps4
 
     $LIBRE_SCE_SDK/bin/orbis-cmake \
-	--build $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+	--build $SAMPLES/$SAMPLE/build-ps4
 
     $LIBRE_SCE_SDK/bin/prospero-cmake \
-	-S $LIBRE_SCE_SDK/samples/$SAMPLE \
-	-B $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
+	-S $SAMPLES/$SAMPLE \
+	-B $SAMPLES/$SAMPLE/build-ps5
 
     $LIBRE_SCE_SDK/bin/prospero-cmake \
-	--build $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
+	--build $SAMPLES/$SAMPLE/build-ps5
 done
 
 
@@ -65,16 +72,16 @@ done
 #
 for SAMPLE in "${MESON_SAMPLES[@]}"; do
     $LIBRE_SCE_SDK/bin/orbis-meson \
-	setup $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4 \
-	$LIBRE_SCE_SDK/samples/$SAMPLE
+	setup $SAMPLES/$SAMPLE/build-ps4 \
+	$SAMPLES/$SAMPLE
 
     $LIBRE_SCE_SDK/bin/orbis-meson \
-	compile -C $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps4
+	compile -C $SAMPLES/$SAMPLE/build-ps4
 
     $LIBRE_SCE_SDK/bin/prospero-meson \
-	setup $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5 \
-	$LIBRE_SCE_SDK/samples/$SAMPLE
+	setup $SAMPLES/$SAMPLE/build-ps5 \
+	$SAMPLES/$SAMPLE
 
     $LIBRE_SCE_SDK/bin/prospero-meson \
-	compile -C $LIBRE_SCE_SDK/samples/$SAMPLE/build-ps5
+	compile -C $SAMPLES/$SAMPLE/build-ps5
 done
