@@ -27,7 +27,8 @@ make clean install
 export LIBRE_SCE_SDK=$DESTDIR
 
 MAKE_SAMPLES=("hello_dynlib"
-	      "hello_world")
+	      "hello_world"
+	      "libc_test")
 
 CMAKE_SAMPLES=("hello_cmake"
 	      )

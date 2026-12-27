@@ -54,7 +54,7 @@ extern int sceKernelLoadStartModule(const char* path, unsigned int argc,
 
 
 /**
- * Dependencies provided by libSceLibcInternal.sprx
+ * Dependencies provided by libc
  **/
 extern int snprintf(char *str, unsigned long n, const char *format, ...);
 extern int vsnprintf(char *str, unsigned long n, const char *format, __builtin_va_list ap);

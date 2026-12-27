@@ -46,9 +46,17 @@ __FBSDID("$FreeBSD$");
 #include "un-namespace.h"
 #include "libc_private.h"
 
+#pragma weak system
+int
+system(const char *command)
+{
+
+	return (((int (*)(const char *))
+	    __libc_interposing[INTERPOS_system])(command));
+}
 
 int
-system(const char *command)	/* SCE: nothing to interpose */
+__libc_system(const char *command)
 {
 	pid_t pid, savedpid;
 	int pstat;
@@ -76,7 +84,7 @@ system(const char *command)	/* SCE: nothing to interpose */
 		 * Restore original signal dispositions and exec the command.
 		 */
 		(void)__sys_sigprocmask(SIG_SETMASK, &oldsigblock, NULL);
-		execl(__shell_path(), "sh", "-c", command, (char *)NULL);
+		execl(_PATH_BSHELL, "sh", "-c", command, (char *)NULL);
 		_exit(127);
 	}
 	/* 
@@ -100,5 +108,5 @@ system(const char *command)	/* SCE: nothing to interpose */
 	return (pid == -1 ? -1 : pstat);
 }
 
-__weak_reference(system, __system);
-__weak_reference(system, _system);
+__weak_reference(__libc_system, __system);
+__weak_reference(__libc_system, _system);

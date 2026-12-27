@@ -58,3 +58,34 @@ getgrouplist(const char *name, gid_t basegid, gid_t *groups, int *ngroups) {
   *ngroups = 1;
   return 0;
 }
+
+
+struct group*
+getgrent(void) {
+  return 0;
+}
+
+
+int
+getgrent_r(struct group *grp, char *buf, size_t buflen,
+           struct group **result) {
+  *result = 0;
+  return 0;
+}
+
+
+int
+setgroupent(int stayopen) {
+  return 1;
+}
+
+
+int
+setgrent(void) {
+  return 1;
+}
+
+
+void
+endgrent(void) {
+}

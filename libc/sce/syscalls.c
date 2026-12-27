@@ -16,9 +16,10 @@ along with this program; see the file COPYING. If not, see
 
 // FreeBSD system calls that Sony's libraries do not export; from 532 on the numbers are Sony's own.
 
+// Weak, as a program may have a function with one of these names, e.g., yield().
 #define SYSCALL(name, number)                         \
   __asm__(".text\n"                                   \
-          ".global " #name "\n"                       \
+          ".weak " #name "\n"                         \
           ".type " #name ", @function\n"              \
           ".p2align 4\n"                              \
           #name ":\n"                                 \
@@ -114,6 +115,7 @@ SYSCALL(aio_cancel                , 316);
 SYSCALL(aio_error                 , 317);
 SYSCALL(yield                     , 321);
 SYSCALL(utrace                    , 335);
+SYSCALL(__getcwd                  , 326);
 SYSCALL(kldsym                    , 337);
 SYSCALL(jail                      , 338);
 SYSCALL(nnpfs_syscall             , 339);

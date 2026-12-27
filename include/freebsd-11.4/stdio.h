@@ -42,16 +42,7 @@
 
 __NULLABILITY_PRAGMA_PUSH
 
-#ifdef __SCE__
-typedef struct {
-	__int64_t	_Off;
-	unsigned long	_Wchar;
-	unsigned short	_Byte;
-	unsigned short	_State;
-} fpos_t;
-#else
 typedef	__off_t		fpos_t;
-#endif
 
 #ifndef _SIZE_T_DECLARED
 typedef	__size_t	size_t;
@@ -382,14 +373,10 @@ char	*tempnam(const char *, const char *);
 #endif
 
 #if __POSIX_VISIBLE >= 200809
-#ifndef __SCE__
 FILE	*fmemopen(void * __restrict, size_t, const char * __restrict);
-#endif
 ssize_t	 getdelim(char ** __restrict, size_t * __restrict, int,
 	    FILE * __restrict);
-#ifndef __SCE__
 FILE	*open_memstream(char **, size_t *);
-#endif
 int	 renameat(int, const char *, int, const char *);
 int	 vdprintf(int, const char * __restrict, __va_list) __printflike(2, 0);
 
@@ -401,9 +388,10 @@ int	 vdprintf(int, const char * __restrict, __va_list) __printflike(2, 0);
  *      _WITH_DPRINTF, respectively
  *   b) the app has requested a POSIX.1-2008 environment via _POSIX_C_SOURCE
  *   c) the app defines a GNUism such as _BSD_SOURCE or _GNU_SOURCE
+ *   d) the app is for one of the consoles, as in FreeBSD 12 and later
  */
 #ifndef _WITH_GETLINE
-#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE)
+#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE) || defined(__SCE__)
 #define	_WITH_GETLINE
 #elif defined(_POSIX_C_SOURCE)
 #if _POSIX_C_SOURCE >= 200809
@@ -417,7 +405,7 @@ ssize_t	 getline(char ** __restrict, size_t * __restrict, FILE * __restrict);
 #endif
 
 #ifndef _WITH_DPRINTF
-#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE)
+#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE) || defined(__SCE__)
 #define	_WITH_DPRINTF
 #elif defined(_POSIX_C_SOURCE)
 #if _POSIX_C_SOURCE >= 200809
@@ -456,7 +444,6 @@ int	 vasprintf(char **, const char *, __va_list)
 extern const int sys_nerr;
 extern const char * const sys_errlist[];
 
-#ifndef __SCE__
 /*
  * Stdio function-access interface.
  */
@@ -479,7 +466,6 @@ typedef struct {
 	cookie_close_function_t	*close;
 } cookie_io_functions_t;
 FILE	*fopencookie(void *, const char *, cookie_io_functions_t);
-#endif /* !__SCE__ */
 
 /*
  * Portability hacks.  See <sys/types.h>.
@@ -508,14 +494,6 @@ int	 truncate(const char *, __off_t);
 int	__srget(FILE *);
 int	__swbuf(int, FILE *);
 
-#ifdef __SCE__
-/*
- * Sony's libc has its own FILE layout, which does not match struct
- * __sFILE above, so these macros would read the wrong fields there.
- * With __SCE__, getc(), putc(), fileno() and the rest are plain calls
- * into Sony's libc instead.
- */
-#else
 /*
  * The __sfoo macros are here so that we can
  * define function versions in the C library.
@@ -541,14 +519,12 @@ static __inline int __sputc(int _c, FILE *_p) {
 			__swbuf((int)(c), p) : \
 		(*(p)->_p = (c), (int)*(p)->_p++))
 #endif
-#endif /* !__SCE__ */
 
 #ifndef __LIBC_ISTHREADED_DECLARED
 #define __LIBC_ISTHREADED_DECLARED
 extern int __isthreaded;
 #endif
 
-#ifndef __SCE__
 #ifndef __cplusplus
 
 #define	__sfeof(p)	(((p)->_flags & __SEOF) != 0)
@@ -590,7 +566,6 @@ extern int __isthreaded;
 #define	putchar_unlocked(x)	putc_unlocked(x, stdout)
 #endif
 #endif /* __cplusplus */
-#endif /* !__SCE__ */
 
 __END_DECLS
 __NULLABILITY_PRAGMA_POP

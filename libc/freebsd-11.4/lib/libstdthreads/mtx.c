@@ -45,7 +45,7 @@ int
 mtx_init(mtx_t *mtx, int type)
 {
 	pthread_mutexattr_t attr;
-	int mt, res;
+	int mt;
 
 	switch (type) {
 	case mtx_plain:
@@ -62,13 +62,11 @@ mtx_init(mtx_t *mtx, int type)
 
 	if (pthread_mutexattr_init(&attr) != 0)
 		return (thrd_error);
-	/* SCE: free the attributes, as in later versions of FreeBSD */
-	res = thrd_success;
-	if (pthread_mutexattr_settype(&attr, mt) != 0 ||
-	    pthread_mutex_init(mtx, &attr) != 0)
-		res = thrd_error;
-	pthread_mutexattr_destroy(&attr);
-	return (res);
+	if (pthread_mutexattr_settype(&attr, mt) != 0)
+		return (thrd_error);
+	if (pthread_mutex_init(mtx, &attr) != 0)
+		return (thrd_error);
+	return (thrd_success);
 }
 
 int

@@ -561,10 +561,15 @@
 	__asm__(".section .gnu.warning." #sym);	\
 	__asm__(".asciz \"" msg "\"");	\
 	__asm__(".previous")
+#ifdef __SCE__	/* no old programs to be compatible with */
+#define	__sym_compat(sym,impl,verid)
+#define	__sym_default(sym,impl,verid)	__strong_reference(impl, sym)
+#else
 #define	__sym_compat(sym,impl,verid)	\
 	__asm__(".symver " #impl ", " #sym "@" #verid)
 #define	__sym_default(sym,impl,verid)	\
 	__asm__(".symver " #impl ", " #sym "@@" #verid)
+#endif
 #else
 #define	__weak_reference(sym,alias)	\
 	__asm__(".weak alias");		\

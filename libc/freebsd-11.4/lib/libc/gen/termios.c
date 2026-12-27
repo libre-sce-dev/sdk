@@ -203,20 +203,30 @@ tcsendbreak(int fd, int len __unused)
 	sleepytime.tv_usec = 400000;
 	if (_ioctl(fd, TIOCSBRK, 0) == -1)
 		return (-1);
-	/* SCE: there is no _select() */
-	(void)__syscall(SYS_select, 0, 0, 0, 0, &sleepytime);
+	(void)_select(0, 0, 0, 0, &sleepytime);
 	if (_ioctl(fd, TIOCCBRK, 0) == -1)
 		return (-1);
 	return (0);
 }
 
-/* SCE: nothing to interpose, so this is __libc_tcdrain() */
 int
-tcdrain(int fd)
+__libc_tcdrain(int fd)
 {
 
 	return (_ioctl(fd, TIOCDRAIN, 0));
 }
+
+#pragma weak tcdrain
+int
+tcdrain(int fd)
+{
+
+	return (((int (*)(int))
+	    __libc_interposing[INTERPOS_tcdrain])(fd));
+}
+
+__weak_reference(__libc_tcdrain, __tcdrain);
+__weak_reference(__libc_tcdrain, _tcdrain);
 
 int
 tcflush(int fd, int which)

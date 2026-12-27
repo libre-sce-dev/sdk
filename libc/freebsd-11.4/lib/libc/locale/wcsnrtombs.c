@@ -44,12 +44,10 @@ size_t
 wcsnrtombs_l(char * __restrict dst, const wchar_t ** __restrict src, size_t nwc,
     size_t len, mbstate_t * __restrict ps, locale_t locale)
 {
-	static mbstate_t mbs;	/* SCE: there is only one locale */
-
 	FIX_LOCALE(locale);
 	if (ps == NULL)
-		ps = &mbs;
-	return (__wcsnrtombs_std(dst, src, nwc, len, ps, wcrtomb));
+		ps = &locale->wcsnrtombs;
+	return (XLOCALE_CTYPE(locale)->__wcsnrtombs(dst, src, nwc, len, ps));
 }
 size_t
 wcsnrtombs(char * __restrict dst, const wchar_t ** __restrict src, size_t nwc,

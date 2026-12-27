@@ -159,7 +159,7 @@ popen(const char *command, const char *type)
 		}
 		SLIST_FOREACH(p, &pidlist, next)
 			(void)_close(fileno(p->fp));
-		_execve(__shell_path(), argv, environ);
+		_execve(_PATH_BSHELL, argv, environ);
 		_exit(127);
 		/* NOTREACHED */
 	}

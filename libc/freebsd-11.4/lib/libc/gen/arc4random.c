@@ -78,7 +78,8 @@ static struct arc4_stream rs;
 static pid_t arc4_stir_pid;
 static int arc4_count;
 
-/* SCE: there is no __sysctl(), so use sysctl() below */
+extern int __sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp,
+    void *newp, size_t newlen);
 
 static inline u_int8_t arc4_getbyte(void);
 static void arc4_stir(void);
@@ -123,7 +124,7 @@ arc4_sysctl(u_char *buf, size_t size)
 
 	do {
 		len = size;
-		if (sysctl(mib, 2, buf, &len, NULL, 0) == -1)
+		if (__sysctl(mib, 2, buf, &len, NULL, 0) == -1)
 			return (done);
 		done += len;
 		buf += len;

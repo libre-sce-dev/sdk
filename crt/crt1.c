@@ -141,7 +141,7 @@ extern void (*__fini_array_end[])(void) __attribute__((weak));
 
 
 /**
- * Dependencies provided by libSceLibcInternal.sprx
+ * Dependencies provided by libc
  **/
 extern void _init_env(void*);
 extern int atexit(void (*fn)(void));

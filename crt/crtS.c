@@ -37,6 +37,13 @@ static int initialized = 0;
 
 
 /**
+ * Dependencies provided by libc, of which each library has its own.
+ **/
+extern void __cxa_finalize(void *dso);
+extern int fflush(void *fp);
+
+
+/**
  * Initialize the library.
  **/
 __attribute__((visibility("hidden"))) int
@@ -79,10 +86,14 @@ _fini(void) {
   }
   initialized = 0;
 
+  __cxa_finalize(0);
+
   count = __fini_array_end - __fini_array_start;
   for(long i=0; i<count; i++) {
     __fini_array_start[count-i-1]();
   }
+
+  fflush(0);
 
   return 0;
 }

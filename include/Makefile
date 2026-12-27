@@ -26,10 +26,6 @@ install:
 	install -d $(DESTDIR)/orbis/include
 	install -d $(DESTDIR)/prospero/include
 
-	rsync -a freebsd-9.3/ $(DESTDIR)/orbis/include/
+	rsync -a freebsd-11.4/ $(DESTDIR)/orbis/include/
 	rsync -a freebsd-11.4/ $(DESTDIR)/prospero/include/
 
-	install -m 644 freebsd-11.4/execinfo.h $(DESTDIR)/orbis/include/
-	install -m 644 freebsd-11.4/threads.h $(DESTDIR)/orbis/include/
-	install -m 644 freebsd-13.1/sched.h $(DESTDIR)/orbis/include/
-	install -m 644 freebsd-13.1/sched.h $(DESTDIR)/prospero/include/

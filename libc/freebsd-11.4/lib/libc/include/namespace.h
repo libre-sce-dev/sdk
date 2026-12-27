@@ -83,7 +83,6 @@
 #define		open				_open
 #define		openat				_openat
 #define		poll				_poll
-#ifndef __SCE__ /* libkernel does not have most of these */
 #define		pthread_atfork			_pthread_atfork
 #define		pthread_attr_destroy		_pthread_attr_destroy
 #define		pthread_attr_get_np		_pthread_attr_get_np
@@ -207,7 +206,6 @@
 #define		pthread_testcancel		_pthread_testcancel
 #define		pthread_timedjoin_np		_pthread_timedjoin_np
 #define		pthread_yield			_pthread_yield
-#endif
 #define		read				_read
 #define		readv				_readv
 #define		recvfrom			_recvfrom

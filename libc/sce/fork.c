@@ -14,6 +14,7 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
+#include <errno.h>
 #include <unistd.h>
 
 
@@ -21,15 +22,34 @@ along with this program; see the file COPYING. If not, see
 
 pid_t __sys_fork(void);
 
+// Of jemalloc; libthr calls these on FreeBSD.
+void _malloc_prefork(void);
+void _malloc_postfork(void);
+
 
 // A child process must reset its budget before it can do much else.
 pid_t
-fork(void) {
+_Fork(void) {
   pid_t pid;
 
   if(!(pid=__sys_fork())) {
     syscall(SYS_budget_set, 0);
   }
+
+  return pid;
+}
+
+
+pid_t
+fork(void) {
+  pid_t pid;
+  int err;
+
+  _malloc_prefork();
+  pid = _Fork();
+  err = errno;
+  _malloc_postfork();
+  errno = err;
 
   return pid;
 }

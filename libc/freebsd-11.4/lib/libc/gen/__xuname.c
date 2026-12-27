@@ -136,11 +136,7 @@ __xuname(int namesize, void *namebuf)
 		if (sysctl(mib, 2, q, &len, NULL, 0) == -1) {
 			if (errno == ENOMEM)
 				errno = oerrno;
-			/* SCE: the ps4 does not have hw.machine */
-			else if (errno == ENOENT) {
-				strlcpy(q, MACHINE, namesize);
-				errno = oerrno;
-			} else
+			else
 				rval = -1;
 		}
 		q[namesize - 1] = '\0';

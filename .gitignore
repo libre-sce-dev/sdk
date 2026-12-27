@@ -9,3 +9,4 @@ __pycache__/
 *.prx
 *.sprx
 eboot.bin
+libc/obj/

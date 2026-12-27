@@ -26,7 +26,7 @@ int __sys_socket(int, int, int);
 
 // The PS4 rejects SOCK_CLOEXEC and SOCK_NONBLOCK, and the PS5 ignores SOCK_CLOEXEC.
 int
-socket(int domain, int type, int protocol) {
+__sce_socket(int domain, int type, int protocol) {
   int err;
   int fd;
 
@@ -44,4 +44,11 @@ socket(int domain, int type, int protocol) {
   }
 
   return fd;
+}
+
+
+// A program may have a socket() of its own, which if_nametoindex() is not to use.
+int
+socket(int domain, int type, int protocol) {
+  return __sce_socket(domain, type, protocol);
 }

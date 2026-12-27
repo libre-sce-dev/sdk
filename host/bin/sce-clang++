@@ -22,10 +22,13 @@ LLVM_BINDIR="$("${SCRIPT_DIR}/sce-llvm-config" --bindir)" || exit 1
 SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
 LIBS_CXX="-lc++ -lc++abi -lunwind -lclang_rt.builtins"
-LIBS_C="-lc"
-LIBS_DEPS="-lkernel -lSceLibcInternal -lSceSysmodule -lSceNet"
+LIBS_C="-lc -lm"
+LIBS_DEPS="-lkernel -lSceSysmodule -lSceNet"
 CRT=""
 INPUT=""
+POS=-1
+SHARED=""
+N=0
 
 # clang adds the crt files of the PS5 by itself, but not those of the PS4
 if [[ "${SCE_TARGET}" == "orbis" ]]; then
@@ -33,6 +36,13 @@ if [[ "${SCE_TARGET}" == "orbis" ]]; then
 fi
 
 for ARG in "$@"; do
+    # libc goes before the libraries of the console, as it replaces some of their
+    # functions, but after the program, which may have functions of its own
+    if [[ ${POS} -lt 0 && "${ARG}" == -l@(kernel|Sce)* ]]; then
+        POS=${N}
+    fi
+    N=$((N + 1))
+
     case "${ARG}" in
         -nostdlib|-r)
             LIBS_CXX=""
@@ -51,6 +61,7 @@ for ARG in "$@"; do
         -nostartfiles|-c|-S|-E)
             CRT="";;
         -shared)
+            SHARED=1
             CRT="${CRT:+${SCRIPT_DIR}/../orbis/lib/crtbeginS.o}";;
         -?*)
             ;;
@@ -66,11 +77,19 @@ if [[ -z "${INPUT}" ]]; then
     CRT=""
 fi
 
+[[ ${POS} -ge 0 ]] || POS=$#
+
+# A library has a libc of its own, which programs are not to use through it
+if [[ -n "${LIBS_C}" && -n "${SHARED}" ]]; then
+    LIBS_C+=" -Wl,--exclude-libs,libc.a:libm.a"
+fi
+
 # clang looks for the linker in PATH
 export PATH="${SCRIPT_DIR}:${PATH}"
 
 exec -a "${SCRIPT_NAME}" "${LLVM_BINDIR}/clang++" \
      --config "${SCRIPT_DIR}/../toolchain/${SCE_TARGET}-clang++.cfg" \
+     "${@:1:POS}" \
      --start-no-unused-arguments ${LIBS_CXX} ${LIBS_C} --end-no-unused-arguments \
-     "$@" \
+     "${@:POS+1}" \
      --start-no-unused-arguments ${CRT:+-x none "${CRT}"} ${LIBS_DEPS} --end-no-unused-arguments

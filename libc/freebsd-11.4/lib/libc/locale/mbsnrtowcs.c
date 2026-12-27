@@ -44,12 +44,10 @@ size_t
 mbsnrtowcs_l(wchar_t * __restrict dst, const char ** __restrict src,
     size_t nms, size_t len, mbstate_t * __restrict ps, locale_t locale)
 {
-	static mbstate_t mbs;	/* SCE: there is only one locale */
-
 	FIX_LOCALE(locale);
 	if (ps == NULL)
-		ps = &mbs;
-	return (__mbsnrtowcs_std(dst, src, nms, len, ps, mbrtowc));
+		ps = &locale->mbsnrtowcs;
+	return (XLOCALE_CTYPE(locale)->__mbsnrtowcs(dst, src, nms, len, ps));
 }
 size_t
 mbsnrtowcs(wchar_t * __restrict dst, const char ** __restrict src,

@@ -64,7 +64,6 @@
 #undef		open
 #undef		openat
 #undef		poll
-#ifndef __SCE__ /* libkernel does not have most of these */
 #undef		pthread_atfork
 #undef		pthread_attr_destroy
 #undef		pthread_attr_get_np
@@ -188,7 +187,6 @@
 #undef		pthread_testcancel
 #undef		pthread_timedjoin_np
 #undef		pthread_yield
-#endif
 #undef		read
 #undef		readv
 #undef		recvfrom
