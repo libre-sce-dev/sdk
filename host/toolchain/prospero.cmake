@@ -83,7 +83,7 @@ endfunction()
 
 function(prospero_add_pkg target)
   cmake_parse_arguments(PARSE_ARGV 1 ARG ""
-    "TITLE;TITLE_ID;CONTENT_ID;VERSION;MASTER_VERSION;CATEGORY;SYSTEM_VER"
+    "TITLE;TITLE_ID;CONTENT_ID;VERSION;MASTER_VERSION;CATEGORY;SYSTEM_VER;DOWNLOAD_DATA_SIZE"
     "ASSETS;MODULES")
 
   if(ARG_UNPARSED_ARGUMENTS)
@@ -93,7 +93,7 @@ function(prospero_add_pkg target)
     message(FATAL_ERROR "prospero_add_pkg: TITLE and TITLE_ID are required")
   endif()
   foreach(default VERSION=01.000.000 MASTER_VERSION=01.00 CATEGORY=0
-                  SYSTEM_VER=0x0100000000000000)
+                  SYSTEM_VER=0x0100000000000000 DOWNLOAD_DATA_SIZE=0)
     string(REPLACE "=" ";" default ${default})
     list(GET default 0 key)
     if(NOT DEFINED ARG_${key})
@@ -123,6 +123,7 @@ function(prospero_add_pkg target)
   \"applicationDrmType\": \"standard\",
   \"contentId\": \"${ARG_CONTENT_ID}\",
   \"contentVersion\": \"${ARG_VERSION}\",
+  \"downloadDataSize\": ${ARG_DOWNLOAD_DATA_SIZE},
   \"localizedParameters\": {
     \"defaultLanguage\": \"en-US\",
     \"en-US\": {
