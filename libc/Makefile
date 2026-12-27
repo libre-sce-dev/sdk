@@ -100,6 +100,9 @@ $(EMPTY_LIBS):
 # See sce/malloc_conf.c and sce/malloc.c.
 %/src/jemalloc.o: EXTRA := -Dreadlink=__sce_malloc_readlink \
 	-include include/je_malloc.h
+# See sce/malloc_pages.c.
+%/src/pages.o: EXTRA := \
+	-Dmmap=__sce_malloc_mmap -Dmunmap=__sce_malloc_munmap
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
 %/gen/opendir.o: EXTRA := -include include/opendir.h
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h

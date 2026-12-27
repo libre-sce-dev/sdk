@@ -740,6 +740,7 @@ SCE_SOURCES += sce/interposing.c
 SCE_SOURCES += sce/locale_name.c
 SCE_SOURCES += sce/malloc.c
 SCE_SOURCES += sce/malloc_conf.c
+SCE_SOURCES += sce/malloc_pages.c
 SCE_SOURCES += sce/netdb.c
 SCE_SOURCES += sce/passwd.c
 SCE_SOURCES += sce/pipe2.c
