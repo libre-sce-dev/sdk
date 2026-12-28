@@ -28,7 +28,7 @@ CFLAGS += -idirafter $(shell $(CC) -print-resource-dir)/include
 CFLAGS += -MD -MP -Iinclude
 
 SCE_CFLAGS := $(CFLAGS) -Wall -Werror -Wno-pointer-sign
-SCE_CFLAGS += -I$(LIBC)/include -I$(LIBC)/locale -Isce
+SCE_CFLAGS += -I$(LIBC)/include -I$(LIBC)/locale -I$(LIBC)/resolv -Isce
 
 # FreeBSD's sources are kept close to the original, so silence their warnings
 FREEBSD_CFLAGS := $(CFLAGS) -w -include include/sce_private.h
@@ -37,6 +37,7 @@ FREEBSD_CFLAGS += -DMALLOC_PRODUCTION
 FREEBSD_CFLAGS += -I$(LIBC)/include
 FREEBSD_CFLAGS += -I$(LIBC)/amd64
 FREEBSD_CFLAGS += -I$(LIBC)/locale
+FREEBSD_CFLAGS += -I$(LIBC)/resolv
 FREEBSD_CFLAGS += -I$(LIBC)/stdtime
 FREEBSD_CFLAGS += -I$(LIBC)/stdio
 FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/gdtoa
@@ -137,6 +138,10 @@ obj/prospero/%.o: %.c Makefile
 %/gen/semctl.o: EXTRA := -DNO_COMPAT7
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h
 %/resolv/res_init.o: EXTRA := -include include/res_init.h
+# See sce/nameservers.c.
+%/resolv/res_state.o: EXTRA := -Dstat=__sce_stat_resconf
+%/net/getaddrinfo.o %/net/gethostbydns.o %/net/gethostbyht.o: \
+	EXTRA := -include include/hosts.h
 %/gen/posix_spawn.o: EXTRA := -include include/posix_spawn.h
 %/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
 %/stdio/tempnam.o %/stdio/tmpfile.o %/stdio/tmpnam.o: \

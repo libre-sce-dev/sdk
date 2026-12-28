@@ -537,6 +537,105 @@ test_getaddrinfo(void) {
 
 // Needs a connection to the internet.
 static int
+test_ipv6_names(void) {
+  struct addrinfo hints = {.ai_family = AF_INET6, .ai_socktype = SOCK_STREAM};
+  struct addrinfo *res;
+  struct sockaddr_in6 *sin6;
+  struct hostent *he;
+  char addr[64];
+  char port[32];
+
+  CHECK(!getaddrinfo("localhost", "http", &hints, &res));
+  sin6 = (struct sockaddr_in6*)res->ai_addr;
+  CHECK(IN6_IS_ADDR_LOOPBACK(&sin6->sin6_addr));
+  CHECK(sin6->sin6_port == htons(80));
+  freeaddrinfo(res);
+
+  CHECK(!getaddrinfo("2001:db8::1", "8080", &hints, &res));
+  CHECK(!getnameinfo(res->ai_addr, res->ai_addrlen, addr, sizeof(addr), port,
+                     sizeof(port), NI_NUMERICHOST | NI_NUMERICSERV));
+  CHECK(!strcmp(addr, "2001:db8::1"));
+  CHECK(!strcmp(port, "8080"));
+  freeaddrinfo(res);
+
+  // both kinds of address
+  hints.ai_family = AF_UNSPEC;
+  CHECK(!getaddrinfo("localhost", 0, &hints, &res));
+  CHECK(res->ai_next);
+  CHECK(res->ai_family != res->ai_next->ai_family);
+  freeaddrinfo(res);
+
+  CHECK((he=gethostbyname2("localhost", AF_INET6)));
+  CHECK(he->h_addrtype == AF_INET6);
+  CHECK(IN6_IS_ADDR_LOOPBACK((struct in6_addr*)he->h_addr_list[0]));
+
+  return 0;
+}
+
+
+// The first address has to be one that can be reached, also if the host has an
+// IPv6 address and the network does not support that.
+static int
+test_dns_order(void) {
+  struct addrinfo hints = {.ai_socktype = SOCK_DGRAM};
+  struct addrinfo *res;
+  int count = 0;
+  int ipv6 = 0;
+  int err;
+  int fd;
+
+  CHECK(!getaddrinfo(dns_host, "http", &hints, &res));
+  for(struct addrinfo *ai=res; ai; ai=ai->ai_next) {
+    count++;
+    ipv6 += ai->ai_family == AF_INET6;
+  }
+  print("%d addresses, %d are IPv6, ", count, ipv6);
+  CHECK((fd=socket(res->ai_family, res->ai_socktype, res->ai_protocol)) >= 0);
+  err = connect(fd, res->ai_addr, res->ai_addrlen);
+  close(fd);
+  freeaddrinfo(res);
+  CHECK(!err);
+
+  return 0;
+}
+
+
+static void*
+lookup_thread(void *arg) {
+  struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
+  struct addrinfo *res;
+
+  for(int i=0; i<5; i++) {
+    if(getaddrinfo(i % 2 ? "localhost" : dns_host, "http", &hints, &res)) {
+      return arg;
+    }
+    freeaddrinfo(res);
+  }
+
+  return 0;
+}
+
+
+static int
+test_dns_threads(void) {
+  pthread_t threads[4];
+  int errors = 0;
+  void *ret;
+
+  for(int i=0; i<4; i++) {
+    CHECK(!pthread_create(&threads[i], 0, lookup_thread, &threads[i]));
+  }
+  for(int i=0; i<4; i++) {
+    CHECK(!pthread_join(threads[i], &ret));
+    errors += ret != 0;
+  }
+  CHECK(!errors);
+
+  return 0;
+}
+
+
+static int
 test_dns(void) {
   struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
   struct addrinfo *res;
@@ -1454,7 +1553,10 @@ main(int argc, char **argv) {
   run("kqueue", test_kqueue);
   run("ppoll", test_ppoll);
   run("getaddrinfo", test_getaddrinfo);
+  run("IPv6 names", test_ipv6_names);
   run("DNS", test_dns);
+  run("order of addresses", test_dns_order);
+  run("DNS in threads", test_dns_threads);
   run("HTTP", test_http);
 
   run("file calls", test_file_calls);
