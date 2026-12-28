@@ -83,6 +83,13 @@ keep_direct_memory(void) {
 
 
 // A child process must reset its budget before it can do much else.
+//
+// In dynamic programs, libkernel of the child still has the thread ID of the parent,
+// so pthread_kill() of itself does nothing; use raise(). Do not update the ID here:
+// the child could then not unlock mutexes that were locked before fork().
+//
+// Note that on the PS5, signal handlers do not work in every child process. Some
+// crash when the first handler is called, as the kernel jumps to a wrong address.
 pid_t
 _Fork(void) {
   pid_t pid;

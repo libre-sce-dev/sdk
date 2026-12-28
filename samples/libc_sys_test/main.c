@@ -1380,6 +1380,15 @@ test_processes(void) {
   CHECK(waitpid(pid, &status, 0) == pid);
   CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
 
+  // ignored, since signal handlers do not work in every child on the PS5
+  CHECK((pid=fork()) >= 0);
+  if(!pid) {
+    signal(SIGUSR1, SIG_IGN);
+    _exit(raise(SIGUSR1) ? 1 : 0);
+  }
+  CHECK(waitpid(pid, &status, 0) == pid);
+  CHECK(WIFEXITED(status) && !WEXITSTATUS(status));
+
   return 0;
 }
 

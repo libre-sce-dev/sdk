@@ -252,6 +252,7 @@ FREEBSD_SOURCES += lib/libc/gen/popen.c
 FREEBSD_SOURCES += lib/libc/gen/posix_spawn.c
 FREEBSD_SOURCES += lib/libc/gen/psignal.c
 FREEBSD_SOURCES += lib/libc/gen/pututxline.c
+FREEBSD_SOURCES += lib/libc/gen/raise.c
 FREEBSD_SOURCES += lib/libc/gen/readdir.c
 FREEBSD_SOURCES += lib/libc/gen/readpassphrase.c
 FREEBSD_SOURCES += lib/libc/gen/recvmmsg.c
