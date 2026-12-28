@@ -31,7 +31,9 @@ along with this program; see the file COPYING. If not, see
 // direct memory.
 //
 // Note that a child of fork() shares direct memory with its parent, rather than
-// getting a copy when either writes to it.
+// getting a copy when either writes to it. The PS5 even crashes when such a child
+// exits, so there is no fork() there while direct memory is in use here. That does
+// not help programs that map direct memory by themselves; those must not fork().
 
 #define KEEP_FREE  ((size_t)128 << 20)
 #define CHUNK_SIZE ((size_t)2 << 20) // that of jemalloc
@@ -59,6 +61,8 @@ int sceKernelReleaseDirectMemory(int64_t offset, size_t size);
 void *__sce_malloc_mmap(void *addr, size_t size, int prot, int flags, int fd,
                         off_t offset);
 int __sce_malloc_munmap(void *addr, size_t size);
+int __sce_malloc_prefork(void);
+void __sce_malloc_postfork(void);
 
 
 // Direct memory in use
@@ -197,4 +201,27 @@ __sce_malloc_munmap(void *ptr, size_t size) {
   unlock();
 
   return res;
+}
+
+
+// Called by _Fork(). Without an error, the lock is held until the other one is
+// called, by both the parent and its child.
+int
+__sce_malloc_prefork(void) {
+  lock();
+#ifdef __PROSPERO__
+  if(nb_blocks) {
+    unlock();
+    errno = ENOMEM;
+    return -1;
+  }
+#endif
+
+  return 0;
+}
+
+
+void
+__sce_malloc_postfork(void) {
+  unlock();
 }

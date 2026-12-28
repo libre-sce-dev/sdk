@@ -26,6 +26,10 @@ pid_t __sys_fork(void);
 void _malloc_prefork(void);
 void _malloc_postfork(void);
 
+// See libc/sce/malloc/malloc_pages.c
+int __sce_malloc_prefork(void);
+void __sce_malloc_postfork(void);
+
 // Of libthr, which only static programs have. It calls _Fork().
 pid_t __thr_fork(void) __attribute__((weak));
 
@@ -35,9 +39,13 @@ pid_t
 _Fork(void) {
   pid_t pid;
 
+  if(__sce_malloc_prefork()) {
+    return -1;
+  }
   if(!(pid=__sys_fork())) {
     syscall(SYS_budget_set, 0);
   }
+  __sce_malloc_postfork();
 
   return pid;
 }
