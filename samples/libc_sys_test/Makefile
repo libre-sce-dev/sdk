@@ -26,12 +26,19 @@ endif
 
 CFLAGS := -Wall -Werror
 
-all: libc_sys_test-ps4.self libc_sys_test-ps5.self
+all: libc_sys_test-ps4.self libc_sys_test_static-ps4.self
+all: libc_sys_test-ps5.self libc_sys_test_static-ps5.self
 
 libc_sys_test-ps4.elf: main.c
 	$(LIBRE_SCE_SDK)/bin/orbis-clang $(CFLAGS) -o $@ $^
 
 libc_sys_test-ps4.self: libc_sys_test-ps4.elf
+	$(LIBRE_SCE_SDK)/bin/orbis-elf2self  $^ $@
+
+libc_sys_test_static-ps4.elf: main.c
+	$(LIBRE_SCE_SDK)/bin/orbis-clang $(CFLAGS) -static -o $@ $^
+
+libc_sys_test_static-ps4.self: libc_sys_test_static-ps4.elf
 	$(LIBRE_SCE_SDK)/bin/orbis-elf2self  $^ $@
 
 libc_sys_test-ps5.elf: main.c
@@ -40,10 +47,22 @@ libc_sys_test-ps5.elf: main.c
 libc_sys_test-ps5.self: libc_sys_test-ps5.elf
 	$(LIBRE_SCE_SDK)/bin/prospero-elf2self  $^ $@
 
+libc_sys_test_static-ps5.elf: main.c
+	$(LIBRE_SCE_SDK)/bin/prospero-clang $(CFLAGS) -static -o $@ $^
+
+libc_sys_test_static-ps5.self: libc_sys_test_static-ps5.elf
+	$(LIBRE_SCE_SDK)/bin/prospero-elf2self  $^ $@
+
 test-ps4: libc_sys_test-ps4.self
 	$(LIBRE_SCE_SDK)/bin/orbis-deploy -h $(PS4_HOST) -p $(PS4_PORT) $^
 
+test-ps4-static: libc_sys_test_static-ps4.self
+	$(LIBRE_SCE_SDK)/bin/orbis-deploy -h $(PS4_HOST) -p $(PS4_PORT) $^
+
 test-ps5: libc_sys_test-ps5.self
+	$(LIBRE_SCE_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p $(PS5_PORT) $^
+
+test-ps5-static: libc_sys_test_static-ps5.self
 	$(LIBRE_SCE_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p $(PS5_PORT) $^
 
 clean:
