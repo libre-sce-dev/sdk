@@ -342,6 +342,9 @@ FREEBSD_SOURCES += contrib/libc-pwcache/pwcache.c
 FREEBSD_SOURCES += contrib/libc-vis/unvis.c
 FREEBSD_SOURCES += contrib/libc-vis/vis.c
 
+# libmd
+FREEBSD_SOURCES += lib/libmd/md5c.c
+
 # libstdthreads
 FREEBSD_SOURCES += lib/libstdthreads/call_once.c
 FREEBSD_SOURCES += lib/libstdthreads/cnd.c
@@ -439,6 +442,7 @@ FREEBSD_SOURCES += lib/libc/net/linkaddr.c
 FREEBSD_SOURCES += lib/libc/net/rthdr.c
 FREEBSD_SOURCES += lib/libc/net/sockatmark.c
 FREEBSD_SOURCES += lib/libc/net/sourcefilter.c
+FREEBSD_SOURCES += lib/libc/net/vars.c
 
 # nls
 FREEBSD_SOURCES += lib/libc/nls/msgcat.c
@@ -451,6 +455,10 @@ FREEBSD_SOURCES += lib/libc/regex/regfree.c
 
 # resolv
 FREEBSD_SOURCES += lib/libc/resolv/res_comp.c
+FREEBSD_SOURCES += lib/libc/resolv/res_init.c
+FREEBSD_SOURCES += lib/libc/resolv/res_mkquery.c
+FREEBSD_SOURCES += lib/libc/resolv/res_query.c
+FREEBSD_SOURCES += lib/libc/resolv/res_send.c
 
 # stdio
 FREEBSD_SOURCES += lib/libc/stdio/_flock_stub.c
@@ -741,6 +749,7 @@ SCE_SOURCES += sce/locale_name.c
 SCE_SOURCES += sce/malloc.c
 SCE_SOURCES += sce/malloc_conf.c
 SCE_SOURCES += sce/malloc_pages.c
+SCE_SOURCES += sce/nameservers.c
 SCE_SOURCES += sce/netdb.c
 SCE_SOURCES += sce/passwd.c
 SCE_SOURCES += sce/pipe2.c

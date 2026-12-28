@@ -24,19 +24,15 @@ along with this program; see the file COPYING. If not, see
 #include <sys/socket.h>
 
 #include <arpa/inet.h>
+#include <arpa/nameser.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <resolv.h>
 
 
-int sceNetPoolCreate(const char*, int, int);
-int sceNetPoolDestroy(int);
-int sceNetResolverCreate(const char*, int, int);
-int sceNetResolverDestroy(int);
-int sceNetResolverStartNtoa(int, const char*, in_addr_t*, int, int, int);
-int sceNetResolverStartAton(int, const in_addr_t*, char *, int, int, int, int);
-int *sceNetErrnoLoc(void);
+void __h_errno_set(res_state res, int err);
 
 
 static const char *const errlist[] = {
@@ -128,46 +124,66 @@ __h_errno(void) {
 }
 
 
-// Translate an error of the resolver of sceNet to one for h_errno.
-static int
-resolver_error(int err) {
-  switch(err) {
-  case 230: // no such host
-    return HOST_NOT_FOUND;
-  case 233: // no record of this type
-    return NO_DATA;
-  case 225: // no name server
-  case 226: // timeout
-  case 229: // server failure
-    return TRY_AGAIN;
-  default:
-    return NO_RECOVERY;
-  }
+// Called by FreeBSD's resolver.
+void
+__h_errno_set(res_state res, int err) {
+  h_errno = res->res_h_errno = err;
 }
 
 
 // Look up the address of host, or with reverse set, the host of addr.
 static int
 resolve(int reverse, in_addr_t *addr, char *host, size_t size) {
-  int resolver = -1;
-  int pool = -1;
-  int err = 0;
+  int type = reverse ? ns_t_ptr : ns_t_a;
+  const uint8_t *ip = (const uint8_t*)addr;
+  struct __res_state state = {0};
+  unsigned char answer[4096];
+  char name[32];
+  ns_msg msg;
+  ns_rr rr;
+  int len;
+  int err;
 
-  if((pool=sceNetPoolCreate("", 0x4000, 0)) < 0 ||
-     (resolver=sceNetResolverCreate("", pool, 0)) < 0 ||
-     (reverse ? sceNetResolverStartAton(resolver, addr, host, size, 0, 0, 0)
-              : sceNetResolverStartNtoa(resolver, host, addr, 0, 0, 0)) < 0) {
-    err = resolver_error(*sceNetErrnoLoc());
+  if(reverse) {
+    snprintf(name, sizeof name, "%d.%d.%d.%d.in-addr.arpa", ip[3], ip[2], ip[1],
+             ip[0]);
   }
 
-  if(resolver >= 0) {
-    sceNetResolverDestroy(resolver);
+  if(res_ninit(&state)) {
+    res_ndestroy(&state);
+    return NO_RECOVERY;
   }
-  if(pool >= 0) {
-    sceNetPoolDestroy(pool);
+  len = res_nquery(&state, reverse ? name : host, ns_c_in, type, answer,
+                   sizeof answer);
+  err = state.res_h_errno;
+  res_ndestroy(&state);
+
+  if(len < 0) {
+    return err > 0 ? err : NO_RECOVERY;
+  }
+  if(len > sizeof answer || ns_initparse(answer, len, &msg)) {
+    return NO_RECOVERY;
   }
 
-  return err;
+  // there may be aliases before the record
+  for(int i=0; i<ns_msg_count(msg, ns_s_an); i++) {
+    if(ns_parserr(&msg, ns_s_an, i, &rr)) {
+      return NO_RECOVERY;
+    }
+    if(ns_rr_type(rr) != type) {
+      continue;
+    }
+    if(reverse) {
+      return ns_name_uncompress(ns_msg_base(msg), ns_msg_end(msg),
+                                ns_rr_rdata(rr), host, size) < 0 ? NO_RECOVERY : 0;
+    }
+    if(ns_rr_rdlen(rr) == sizeof *addr) {
+      memcpy(addr, ns_rr_rdata(rr), sizeof *addr);
+      return 0;
+    }
+  }
+
+  return NO_DATA;
 }
 
 
@@ -544,7 +560,7 @@ getaddrinfo(const char *hostname, const char *servname,
   info->ai_addrlen = sizeof *sin;
   info->ai_addr = (struct sockaddr*)sin;
 
-  // sceNet does not tell the real name of an alias
+  // the real name of an alias is not looked up
   if((hints->ai_flags & AI_CANONNAME) && !(info->ai_canonname=strdup(hostname))) {
     freeaddrinfo(info);
     return EAI_MEMORY;

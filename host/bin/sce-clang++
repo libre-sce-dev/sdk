@@ -23,7 +23,7 @@ SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
 LIBS_CXX="-lc++ -lc++abi -lunwind -lclang_rt.builtins"
 LIBS_C="-lc -lm"
-LIBS_DEPS="-lkernel -lSceSysmodule -lSceNet"
+LIBS_DEPS="-lkernel -lSceSysmodule"
 CRT=""
 INPUT=""
 POS=-1

@@ -135,6 +135,7 @@ obj/prospero/%.o: %.c Makefile
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
 %/gen/opendir.o: EXTRA := -include include/opendir.h
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h
+%/resolv/res_init.o: EXTRA := -include include/res_init.h
 %/gen/posix_spawn.o: EXTRA := -include include/posix_spawn.h
 %/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
 

@@ -22,7 +22,7 @@ LLVM_BINDIR="$("${SCRIPT_DIR}/sce-llvm-config" --bindir)" || exit 1
 SCE_TARGET=$(echo $SCRIPT_NAME | cut -d'-' -f1)
 
 LIBS_C="-lc -lm"
-LIBS_DEPS="-lkernel -lSceSysmodule -lSceNet"
+LIBS_DEPS="-lkernel -lSceSysmodule"
 CRT=""
 INPUT=""
 POS=-1
