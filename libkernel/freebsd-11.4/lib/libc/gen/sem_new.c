@@ -333,6 +333,59 @@ _sem_getvalue(sem_t * __restrict sem, int * __restrict sval)
 	return (0);
 }
 
+#ifdef __SCE__	/* the kernels have no UMTX_OP_SEM2_* */
+int _umtx_op_err(void *, int, u_long, void *, void *);
+
+static __inline int
+usem_wake(struct _usem2 *sem)
+{
+	int error;
+
+	/* Wake all of them, those that have to wait set the flag again. */
+	atomic_clear_int(&sem->_count, USEM_HAS_WAITERS);
+	error = _umtx_op_err(&sem->_count,
+	    (sem->_flags & USYNC_PROCESS_SHARED) != 0 ? UMTX_OP_WAKE :
+	    UMTX_OP_WAKE_PRIVATE, INT_MAX, NULL, NULL);
+	if (error != 0) {
+		errno = error;
+		return (-1);
+	}
+	return (0);
+}
+
+/* Does not store the remaining time. */
+static __inline int
+usem_wait(struct _usem2 *sem, clockid_t clock_id, int flags,
+    const struct timespec *rqtp, struct timespec *rmtp __unused)
+{
+	struct _umtx_time timeout;
+	u_int count;
+	int error;
+
+	count = sem->_count;
+	if (USEM_COUNT(count) != 0)
+		return (0);
+	if ((count & USEM_HAS_WAITERS) == 0 &&
+	    !atomic_cmpset_int(&sem->_count, count, count | USEM_HAS_WAITERS))
+		return (0);
+
+	if (rqtp != NULL) {
+		timeout._clockid = clock_id;
+		timeout._flags = (flags & TIMER_ABSTIME) ? UMTX_ABSTIME : 0;
+		timeout._timeout = *rqtp;
+	}
+	error = _umtx_op_err(&sem->_count,
+	    (sem->_flags & USYNC_PROCESS_SHARED) != 0 ? UMTX_OP_WAIT_UINT :
+	    UMTX_OP_WAIT_UINT_PRIVATE, USEM_HAS_WAITERS,
+	    rqtp != NULL ? (void *)sizeof(timeout) : NULL,
+	    rqtp != NULL ? &timeout : NULL);
+	if (error != 0) {
+		errno = error;
+		return (-1);
+	}
+	return (0);
+}
+#else
 static __inline int
 usem_wake(struct _usem2 *sem)
 {
@@ -370,6 +423,7 @@ usem_wait(struct _usem2 *sem, clockid_t clock_id, int flags,
 
 	return (retval);
 }
+#endif
 
 int
 _sem_trywait(sem_t *sem)

@@ -14,107 +14,26 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-#include <errno.h>
-#include <limits.h>
 #include <pthread.h>
 #include <pthread_np.h>
-#include <sched.h>
 
-#include <sys/types.h>
-#include <link.h>
+#define NAME_SIZE 32
 
-
-// There are no threads in static programs yet: these are the functions that are
-// not in FreeBSD's _pthread_stubs.c, except for pthread_create(), so that a program
-// that needs threads does not link.
+void _pthread_get_name_np(pthread_t, char *, size_t);
+int pthread_getname_np(pthread_t, char *);
+void _malloc_thread_cleanup(void);
 
 
-static struct {
-  int used;
-  const void *value;
-} keys[PTHREAD_KEYS_MAX];
-
-
-// Those in _pthread_stubs.c always fail, but jemalloc needs a key. The destructors
-// are for threads that end, and never run.
-int
-pthread_key_create(pthread_key_t *key, void (*destructor)(void *)) {
-  for(int i=0; i<PTHREAD_KEYS_MAX; i++) {
-    if(!keys[i].used) {
-      keys[i].used = 1;
-      keys[i].value = 0;
-      *key = i;
-      return 0;
-    }
-  }
-
-  return EAGAIN;
-}
-
-
-int
-pthread_key_delete(pthread_key_t key) {
-  if(key < 0 || key >= PTHREAD_KEYS_MAX || !keys[key].used) {
-    return EINVAL;
-  }
-  keys[key].used = 0;
-
-  return 0;
-}
-
-
-int
-pthread_setspecific(pthread_key_t key, const void *value) {
-  if(key < 0 || key >= PTHREAD_KEYS_MAX || !keys[key].used) {
-    return EINVAL;
-  }
-  keys[key].value = value;
-
-  return 0;
-}
-
-
-void*
-pthread_getspecific(pthread_key_t key) {
-  if(key < 0 || key >= PTHREAD_KEYS_MAX || !keys[key].used) {
-    return 0;
-  }
-
-  return (void*)keys[key].value;
-}
-
-
-// The one in _pthread_stubs.c does not call the function.
-int
-pthread_once(pthread_once_t *once, void (*init)(void)) {
-  if(once->state == PTHREAD_NEEDS_INIT) {
-    once->state = PTHREAD_DONE_INIT;
-    init();
-  }
-
-  return 0;
-}
-
-
-int
-pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *time) {
-  return pthread_mutex_lock(mutex);
-}
-
-
-void
-pthread_yield(void) {
-  sched_yield();
-}
-
-
+// A function of Sony's libkernel, which libc uses.
 int
 pthread_getname_np(pthread_t thread, char *name) {
-  return ENOSYS;
+  _pthread_get_name_np(thread, name, NAME_SIZE);
+
+  return 0;
 }
 
 
-// Called by libc when a library is unloaded.
+// Called by libthr when a thread exits. The jemalloc of libc uses a key instead.
 void
-__pthread_cxa_finalize(struct dl_phdr_info *info) {
+_malloc_thread_cleanup(void) {
 }

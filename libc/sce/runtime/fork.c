@@ -26,6 +26,9 @@ pid_t __sys_fork(void);
 void _malloc_prefork(void);
 void _malloc_postfork(void);
 
+// Of libthr, which only static programs have. It calls _Fork().
+pid_t __thr_fork(void) __attribute__((weak));
+
 
 // A child process must reset its budget before it can do much else.
 pid_t
@@ -44,6 +47,10 @@ pid_t
 fork(void) {
   pid_t pid;
   int err;
+
+  if(__thr_fork) {
+    return __thr_fork();
+  }
 
   _malloc_prefork();
   pid = _Fork();

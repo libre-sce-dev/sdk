@@ -475,5 +475,10 @@ _init_tls(void)
 	tls = _rtld_allocate_tls(NULL, TLS_TCB_SIZE, TLS_TCB_ALIGN);
 
 	_set_tp(tls);
+#ifdef __SCE__	/* crt1.o uses stdio before the constructors run */
+	extern void _thread_init_hack(void);
+
+	_thread_init_hack();
+#endif
 #endif
 }

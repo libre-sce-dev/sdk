@@ -18,7 +18,7 @@ along with this program; see the file COPYING. If not, see
 
 
 // A static program has libc and libkernel inside of it, and uses no libraries of the
-// console. The kernels allow it to call them directly. There are no threads yet.
+// console. The kernels allow it to call them directly.
 int
 main(void) {
   printf("Hello, world!\n");

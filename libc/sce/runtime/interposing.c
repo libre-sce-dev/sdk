@@ -50,7 +50,8 @@ __libc_sigsuspend(const sigset_t *set) {
 }
 
 
-void
+// This one, and the two below, are weak, as static programs have those of libthr.
+void __attribute__((weak))
 _spinlock(spinlock_t *lock) {
   while(__atomic_exchange_n(&lock->spare1, 1, __ATOMIC_ACQUIRE)) {
     sched_yield();
@@ -58,14 +59,14 @@ _spinlock(spinlock_t *lock) {
 }
 
 
-void
+void __attribute__((weak))
 _spinunlock(spinlock_t *lock) {
   __atomic_store_n(&lock->spare1, 0, __ATOMIC_RELEASE);
 }
 
 
 // libkernel allocates its mutexes itself, so it needs no callback for that.
-int
+int __attribute__((weak))
 _pthread_mutex_init_calloc_cb(pthread_mutex_t *mutex,
                               void *(calloc_cb)(size_t, size_t)) {
   return pthread_mutex_init(mutex, 0);

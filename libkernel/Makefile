@@ -32,9 +32,14 @@ CFLAGS += -I../libc/$(FREEBSD)/contrib/tzcode/stdtime
 
 SCE_CFLAGS := $(CFLAGS) -Wall -Werror
 
-# FreeBSD's sources are kept close to the original, so silence their warnings.
-# See sce/interposing.c.
-FREEBSD_CFLAGS := $(CFLAGS) -w -D__libc_interposing=__libkernel_interposing
+# FreeBSD's sources are kept close to the original, so silence their warnings
+FREEBSD_CFLAGS := $(CFLAGS) -w -include include/sce_private.h
+FREEBSD_CFLAGS += -DPTHREAD_KERNEL -D_PTHREADS_INVARIANTS
+FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libc/amd64
+FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthr/arch/amd64/include
+FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthr/thread
+FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthread_db
+FREEBSD_CFLAGS += -I$(FREEBSD)/libexec/rtld-elf
 
 SOURCES := $(shell find $(FREEBSD) -name '*.[cS]') $(wildcard sce/*.c)
 OBJS    := $(addsuffix .o,$(basename $(SOURCES)))
@@ -79,13 +84,8 @@ obj/prospero/%.o: %.c Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-sie-ps5 -c $(SCE_CFLAGS) -o $@ $<
 
-# The __sysctl() of libc calls sysctl(), so do not call that one.
-%/gen/sysctl.o %/secure/stack_protector.o: EXTRA := -D__sysctl=__sys_sysctl
-
-# Names that libc has without the underscore.
-%/gen/auxv.o: EXTRA := -D_once=pthread_once
-%/gen/sem_new.o: EXTRA := -D_pthread_once=pthread_once
-%/gen/sysconf.o: EXTRA := -D_socket=socket
+# See sce/early_malloc.c
+%/gen/tls.o: EXTRA := -D__je_bootstrap_malloc=__sce_early_malloc
 
 # These run before the canary is set.
 %/gen/tls.o %/gen/auxv.o %/secure/stack_protector.o: EXTRA += -fno-stack-protector

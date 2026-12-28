@@ -204,6 +204,7 @@ _start(long *ap, void (*cleanup)(void)) {
   int argc = ap[0];
   int exit_code;
 
+  _init_env(ap);
   exit_code = rtld_init();
 
   if(cleanup) {
@@ -214,7 +215,6 @@ _start(long *ap, void (*cleanup)(void)) {
   // make stderr unbuffered (like on freebsd)
   setvbuf(__stderrp, 0, 2, 0);
 
-  _init_env(ap);
   _init();
 
   if(!exit_code) {
