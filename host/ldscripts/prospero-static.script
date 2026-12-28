@@ -12,6 +12,9 @@ PHDRS {
     tls       PT_TLS     FLAGS (0x4);
 }
 
+/* Called by crt1.o, in libkernel.a */
+EXTERN(_init_tls)
+
 SECTIONS {
     . = CONSTANT(MAXPAGESIZE);
     .text : ALIGN(CONSTANT(MAXPAGESIZE)) {
@@ -64,6 +67,11 @@ SECTIONS {
     } : data
     .tdata : ALIGN(32) { *(.tdata .tdata.*) } : data : tls
     .tbss : { *(.tbss .tbss.*) } : data : tls
+    /* See libkernel/sce/tls_phdr.c */
+    PROVIDE_HIDDEN(__tls_start = ADDR(.tdata));
+    PROVIDE_HIDDEN(__tls_data_end = ADDR(.tdata) + SIZEOF(.tdata));
+    PROVIDE_HIDDEN(__tls_end = ADDR(.tbss) + SIZEOF(.tbss));
+    PROVIDE_HIDDEN(__tls_align = MAX(ALIGNOF(.tdata), ALIGNOF(.tbss)));
     PROVIDE_HIDDEN(__bss_start = .);
     .bss : {
         *(.bss .bss.*)

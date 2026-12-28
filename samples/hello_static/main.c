@@ -14,31 +14,14 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-// A static program: it uses no libraries, not even libc, so it has to call the
-// kernel itself. The kernels only allow that for programs that are static.
-
-#define SYS_exit  1
-#define SYS_write 4
+#include <stdio.h>
 
 
-static long
-syscall3(long number, long a, long b, long c) {
-  long ret;
+// A static program has libc and libkernel inside of it, and uses no libraries of the
+// console. The kernels allow it to call them directly. There are no threads yet.
+int
+main(void) {
+  printf("Hello, world!\n");
 
-  __asm__ volatile("syscall"
-                   : "=a"(ret), "+d"(c)
-                   : "a"(number), "D"(a), "S"(b)
-                   : "rcx", "r8", "r9", "r10", "r11", "memory", "cc");
-
-  return ret;
-}
-
-
-__attribute__((force_align_arg_pointer)) void
-_start(void) {
-  static const char msg[] = "Hello, world!\n";
-
-  syscall3(SYS_write, 1, (long)msg, sizeof(msg) - 1);
-  syscall3(SYS_exit, 0, 0, 0);
-  __builtin_trap();
+  return 0;
 }

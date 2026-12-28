@@ -14,6 +14,8 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
+#include <pthread_np.h>
+
 #include "libc_private.h"
 
 
@@ -25,5 +27,6 @@ int _thread_autoinit_dummy_decl;
 // libthr sets this once there are threads, but libkernel does not.
 static void __attribute__((constructor(101)))
 thread_init(void) {
-  __isthreaded = 1;
+  // not for static programs, which have no threads yet: see libkernel/sce/pthread.c
+  __isthreaded = pthread_main_np() >= 0;
 }

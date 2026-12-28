@@ -59,6 +59,14 @@ extern int sceKernelLoadStartModule(const char* path, unsigned int argc,
 
 
 /**
+ * Sets up thread-local storage of static programs. Weak, as it is only in
+ * libkernel.a; static.script makes the linker include it.
+ **/
+__attribute__((weak))
+extern void _init_tls(void);
+
+
+/**
  * Dependencies provided by libc
  **/
 extern int snprintf(char *str, unsigned long n, const char *format, ...);
@@ -367,6 +375,9 @@ rtld_init(void) {
 
   // a static program has no libraries
   if(!_DYNAMIC) {
+    if(_init_tls) {
+      _init_tls();
+    }
     return 0;
   }
 

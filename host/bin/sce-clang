@@ -27,6 +27,7 @@ CRT=""
 INPUT=""
 POS=-1
 SHARED=""
+STATIC=""
 N=0
 
 # clang adds the crt files of the PS5 by itself, but not those of the PS4
@@ -52,6 +53,8 @@ for ARG in "$@"; do
             LIBS_DEPS="";;
         -nostartfiles|-c|-S|-E)
             CRT="";;
+        -static)
+            STATIC=1;;
         -shared)
             SHARED=1
             CRT="${CRT:+${SCRIPT_DIR}/../orbis/lib/crtbeginS.o}";;
@@ -70,6 +73,12 @@ fi
 
 [[ ${POS} -ge 0 ]] || POS=$#
 
+# Static programs have libkernel.a, and no libraries of the console. clang has a
+# list of its own for the PS5, with other names.
+if [[ -n "${STATIC}" ]]; then
+    LIBS_DEPS="${LIBS_DEPS:+-lkernel}"
+fi
+
 # A library has a libc of its own, which programs are not to use through it
 if [[ -n "${LIBS_C}" && -n "${SHARED}" ]]; then
     LIBS_C+=" -Wl,--exclude-libs,libc.a:libm.a"
@@ -83,4 +92,4 @@ exec -a "${SCRIPT_NAME}" "${LLVM_BINDIR}/clang" \
      "${@:1:POS}" \
      --start-no-unused-arguments ${LIBS_C} --end-no-unused-arguments \
      "${@:POS+1}" \
-     --start-no-unused-arguments ${CRT:+-x none "${CRT}"} ${LIBS_DEPS} --end-no-unused-arguments
+     --start-no-unused-arguments ${CRT:+-x none "${CRT}"} ${LIBS_DEPS} ${STATIC:+-nodefaultlibs} --end-no-unused-arguments

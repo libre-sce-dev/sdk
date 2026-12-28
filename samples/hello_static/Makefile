@@ -24,7 +24,7 @@ ifndef LIBRE_SCE_SDK
     $(error LIBRE_SCE_SDK is undefined)
 endif
 
-CFLAGS := -Wall -Werror -static -nostdlib -fno-stack-protector
+CFLAGS := -Wall -Werror -static
 
 all: hello_static-ps4.self hello_static-ps5.self
 
