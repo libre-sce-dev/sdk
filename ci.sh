@@ -34,6 +34,7 @@ SAMPLES=$TMP/samples
 cp -r $LIBRE_SCE_SDK/samples $SAMPLES
 
 MAKE_SAMPLES=("hello_dynlib"
+	      "hello_static"
 	      "hello_world"
 	      "libc_sys_test"
 	      "libc_test")

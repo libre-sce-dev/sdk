@@ -194,10 +194,12 @@ def program_headers(elf):
 
 
 def linked_kind(elf):
-    '''"executable" or "prx" for what main.script or prx.script made, None for other files.'''
-    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF" or elf_type(elf) != ET_DYN:
+    '''"executable", "prx" or "static" for what main.script, prx.script or static.script made, None for other files.'''
+    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF" or elf_type(elf) not in (ET_EXEC, ET_DYN):
         return None
     types = {p.type for p in program_headers(elf)}
+    if elf_type(elf) == ET_EXEC:
+        return "static" if PT_SCE_PROCPARAM in types and PT_DYNAMIC not in types else None
     if PT_SCE_PROCPARAM in types:
         return "executable"
     return "prx" if PT_SCE_MODULE_PARAM in types else None
@@ -748,6 +750,18 @@ def fake_sign(elf, headers, phdrs, paid, ptype, app_version, fw_version, auth_in
     ])
 
 
+def static_executable(elf):
+    '''A static executable is loaded as it was linked. This only leaves out program headers that are empty.'''
+    phoff = struct.unpack_from("<Q", elf, 32)[0]
+    phdrs = program_headers(elf)
+    used = [p for p in phdrs if p.memsz or p.type == PT_SCE_PROCPARAM]
+    out = bytearray(elf)
+    out[phoff:phoff + PHDR.size * len(phdrs)] = \
+        b"".join(PHDR.pack(*p) for p in used).ljust(PHDR.size * len(phdrs), b"\0")
+    struct.pack_into("<H", out, 56, len(used))
+    return bytes(out)
+
+
 def int_with_base_type(val):
     return int(val, 0)
 
@@ -831,7 +845,12 @@ def main():
     with open(args.input, "rb") as f:
         elf = f.read()
 
-    if linked_kind(elf):
+    if linked_kind(elf) == "static":
+        elf = static_executable(elf)
+        if args.elf:
+            with open(args.elf, "wb") as f:
+                f.write(elf)
+    elif linked_kind(elf):
         target = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "orbis")
         stub_dirs = args.stub_dirs + [os.path.dirname(os.path.abspath(args.input)),
                                       os.path.join(target, "lib"),
@@ -842,7 +861,7 @@ def main():
             with open(args.elf, "wb") as f:
                 f.write(elf)
     elif len(elf) >= EHDR.size and elf[:4] == b"\x7fELF" and elf_type(elf) in (ET_EXEC, ET_DYN):
-        die(f"{args.input}: not linked with main.script or prx.script")
+        die(f"{args.input}: not linked with main.script, prx.script or static.script")
 
     try:
         headers, phdrs = read_headers(elf)

@@ -1,0 +1,78 @@
+OUTPUT_FORMAT("elf64-x86-64")
+OUTPUT_ARCH(i386:x86-64)
+
+/* For static PS5 executables, which are loaded at a fixed address and use no
+   libraries of the console. prospero-elf2self leaves out headers that are empty,
+   except for procparam. */
+PHDRS {
+    text      PT_LOAD    FLAGS (0x1);
+    ro        PT_LOAD    FLAGS (0x4);
+    data      PT_LOAD    FLAGS (0x6);
+    procparam 0x61000001 FLAGS (0x4);
+    tls       PT_TLS     FLAGS (0x4);
+}
+
+SECTIONS {
+    . = CONSTANT(MAXPAGESIZE);
+    .text : ALIGN(CONSTANT(MAXPAGESIZE)) {
+        *(.text .text.*)
+        *(.iplt)
+    } : text
+
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .eh_frame_hdr : {
+        PROVIDE_HIDDEN(__eh_frame_hdr_start = .);
+        KEEP(*(.eh_frame_hdr))
+        PROVIDE_HIDDEN(__eh_frame_hdr_end = .);
+    } : ro
+    .eh_frame : {
+        PROVIDE_HIDDEN(__eh_frame_start = .);
+        KEEP(*(.eh_frame))
+        PROVIDE_HIDDEN(__eh_frame_end = .);
+    } : ro
+    .gcc_except_table : { *(.gcc_except_table .gcc_except_table.*) } : ro
+    .rodata : { *(.rodata .rodata.*) } : ro
+    .note.gnu.build-id : { KEEP(*(.note.gnu.build-id)) } : ro
+    .rela.dyn : { *(.rela.dyn) } : ro
+
+    . = ALIGN(CONSTANT(MAXPAGESIZE));
+    .data.rel.ro : { *(.data.rel.ro .data.rel.ro.*) } : data
+    .got : { *(.got) } : data
+    .got.plt : { *(.got.plt) } : data
+    .preinit_array : {
+        PROVIDE_HIDDEN(__preinit_array_start = .);
+        KEEP(*(.preinit_array))
+        PROVIDE_HIDDEN(__preinit_array_end = .);
+    } : data
+    .init_array : {
+        PROVIDE_HIDDEN(__init_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
+        KEEP(*(.init_array .ctors))
+        PROVIDE_HIDDEN(__init_array_end = .);
+    } : data
+    .fini_array : {
+        PROVIDE_HIDDEN(__fini_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.fini_array.*) SORT_BY_INIT_PRIORITY(.dtors.*)))
+        KEEP(*(.fini_array .dtors))
+        PROVIDE_HIDDEN(__fini_array_end = .);
+    } : data
+    .sce_process_param : ALIGN(8) { KEEP(*(.sce_process_param)) } : data : procparam
+    .data : {
+        QUAD(0) /* so that there always is a segment for data */
+        *(.data .data.*)
+    } : data
+    .tdata : ALIGN(32) { *(.tdata .tdata.*) } : data : tls
+    .tbss : { *(.tbss .tbss.*) } : data : tls
+    PROVIDE_HIDDEN(__bss_start = .);
+    .bss : {
+        *(.bss .bss.*)
+        *(COMMON)
+    } : data
+
+    /DISCARD/ : {
+        *(.note.gnu.property)
+        *(.note.GNU-stack)
+        *(.note.ABI-tag)
+        *(.comment)
+    }
+}

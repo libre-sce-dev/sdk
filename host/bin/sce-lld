@@ -40,7 +40,10 @@ for ARG in "${ARGS[@]}"; do
         -shared|--shared|-Bshareable)
             PIE=""
             LDSCRIPT="prx.script";;
-        -static|--static|-no-pie|--no-pie|-nopie)
+        -static|--static)
+            PIE=""
+            LDSCRIPT="static.script";;
+        -no-pie|--no-pie|-nopie)
             PIE="";;
     esac
 done

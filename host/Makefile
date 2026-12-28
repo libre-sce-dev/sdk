@@ -65,9 +65,11 @@ install:
 
 	install -m 644 ldscripts/orbis-main.script $(DESTDIR)/orbis/lib/main.script
 	install -m 644 ldscripts/orbis-prx.script  $(DESTDIR)/orbis/lib/prx.script
+	install -m 644 ldscripts/orbis-static.script $(DESTDIR)/orbis/lib/static.script
 
 	install -m 644 ldscripts/prospero-main.script $(DESTDIR)/prospero/lib/main.script
 	install -m 644 ldscripts/prospero-prx.script  $(DESTDIR)/prospero/lib/prx.script
+	install -m 644 ldscripts/prospero-static.script $(DESTDIR)/prospero/lib/static.script
 
 	for F in llvm-ar llvm-nm llvm-objcopy llvm-ranlib llvm-strip \
 	         clang clang++ clang-cpp ld.lld; do \
