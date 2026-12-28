@@ -94,6 +94,7 @@ xmbrtowc_dummy(wint_t *wi,
 	return (1);
 }
 
+#ifdef __SCE__
 /*
  * SCE: from FreeBSD 15. FreeBSD 11.4 takes moffset for a number of bytes, but
  * it is a number of characters, so it misses matches after non-ASCII text.
@@ -129,6 +130,7 @@ stepback(const char *start, const char *cur, int nchar)
 
 	return (ret);
 }
+#endif
 
 /* macros for manipulating states, small version */
 #define	states	long

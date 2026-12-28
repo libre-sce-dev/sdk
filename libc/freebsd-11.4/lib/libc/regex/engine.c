@@ -242,6 +242,7 @@ matcher(struct re_guts *g,
 	ZAPSTATE(&m->mbs);
 
 	/* Adjust start according to moffset, to speed things up */
+#ifdef __SCE__
 	if (dp != NULL && g->moffset > -1) {
 		/* SCE: from FreeBSD 15, see stepback() */
 		const char *nstart;
@@ -250,6 +251,10 @@ matcher(struct re_guts *g,
 		if (nstart != NULL)
 			start = nstart;
 	}
+#else
+	if (dp != NULL && g->moffset > -1)
+		start = ((dp - g->moffset) < start) ? start : dp - g->moffset;
+#endif
 
 	SP("mloop", m->st, *start);
 

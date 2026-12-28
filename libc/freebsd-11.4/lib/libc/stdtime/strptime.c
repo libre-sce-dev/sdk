@@ -666,9 +666,19 @@ label:
 			flags |= FLAG_MDAY;
 		}
 		if (!(flags & FLAG_WDAY)) {
-			/* SCE: 11.4 leaves out TM_YEAR_BASE, later versions do not */
+#ifdef __SCE__
+			/* 11.4 leaves out TM_YEAR_BASE, and counts a day too many */
 			wday_offset = first_wday_of(tm->tm_year + TM_YEAR_BASE);
 			tm->tm_wday = (wday_offset + tm->tm_yday) % 7;
+#else
+			i = 0;
+			wday_offset = first_wday_of(tm->tm_year);
+			while (i++ <= tm->tm_yday) {
+				if (wday_offset++ >= 6)
+					wday_offset = 0;
+			}
+			tm->tm_wday = wday_offset;
+#endif
 			flags |= FLAG_WDAY;
 		}
 	}
