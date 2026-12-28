@@ -412,6 +412,9 @@ _pthread_mutex_init_calloc_cb(pthread_mutex_t *mutex,
 	};
 	int ret;
 
+#ifdef __SCE__	/* Not from the heap of malloc(), see sce/tls_malloc.c */
+	calloc_cb = calloc;
+#endif
 	ret = mutex_init(mutex, &attr, calloc_cb);
 	if (ret == 0)
 		(*mutex)->m_flags |= PMUTEX_FLAG_PRIVATE;

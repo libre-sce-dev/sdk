@@ -1007,11 +1007,6 @@ void __thr_pshared_destroy(void *key) __hidden;
 void __thr_pshared_atfork_pre(void) __hidden;
 void __thr_pshared_atfork_post(void) __hidden;
 
-#ifdef __SCE__
-/* See sce/early_malloc.c */
-void *__sce_early_malloc(size_t size);
-#endif
-
 __END_DECLS
 __NULLABILITY_PRAGMA_POP
 

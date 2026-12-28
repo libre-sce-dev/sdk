@@ -49,6 +49,23 @@ along with this program; see the file COPYING. If not, see
 #define thr_set_name __sys_thr_set_name
 #define thr_wake     __sys_thr_wake
 
+// Everything in here gets its memory from FreeBSD's thr_malloc.c, and not from the
+// malloc() of libc. See sce/tls_malloc.c.
+#define malloc      __thr_malloc
+#define calloc      __thr_calloc
+#define realloc     __thr_realloc
+#define free        __thr_free
+#define strdup      __thr_strdup
+#define npagesizes  __thr_npagesizes
+#define pagesizes   __thr_pagesizes
+
+#define __je_bootstrap_malloc __sce_tls_malloc
+#define __je_bootstrap_free   __thr_free
+
+struct pthread;
+void __thr_malloc_prefork(struct pthread *);
+void __thr_malloc_postfork(struct pthread *);
+
 // Of libc, as the child has more to do. See libc/sce/runtime/fork.c.
 #define __sys_fork _Fork
 

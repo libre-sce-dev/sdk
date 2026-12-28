@@ -151,11 +151,6 @@ _thr_alloc(struct pthread *curthread)
 		if (total_threads > MAX_THREADS)
 			return (NULL);
 		atomic_fetchadd_int(&total_threads, 1);
-#ifdef __SCE__	/* malloc() may be what initializes the library */
-		if (curthread == NULL)
-			thread = __sce_early_malloc(sizeof(struct pthread));
-		else
-#endif
 		thread = calloc(1, sizeof(struct pthread));
 		if (thread == NULL) {
 			atomic_fetchadd_int(&total_threads, -1);

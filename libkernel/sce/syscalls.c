@@ -198,6 +198,7 @@ SYSCALL(cpuset_getaffinity, 487);
 SYSCALL(cpuset_setaffinity, 488);
 PSEUDO(openat, 499);
 PSEUDO(pselect, 522);
+SYSCALL_ASM(dmem_container, 586);
 SYSCALL_ASM(mdbg_service, 601);
 
 __asm__(".weak _exit\n"

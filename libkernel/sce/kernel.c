@@ -33,39 +33,7 @@ sceKernelDebugOutText(int channel, const char *text) {
 
 
 // The rest of Sony's functions that libc uses, which are not supported here.
-// libc then uses mmap() for memory, and UTC for the time.
-
-int
-sceKernelAvailableFlexibleMemorySize(size_t *size) {
-  return ERROR_ENOSYS;
-}
-
-
-int64_t
-sceKernelGetDirectMemorySize(void) {
-  return 0;
-}
-
-
-int
-sceKernelAllocateDirectMemory(int64_t start, int64_t end, size_t size,
-                              size_t alignment, int type, int64_t *offset) {
-  return ERROR_ENOSYS;
-}
-
-
-int
-sceKernelMapDirectMemory(void **addr, size_t size, int prot, int flags,
-                         int64_t offset, size_t alignment) {
-  return ERROR_ENOSYS;
-}
-
-
-int
-sceKernelReleaseDirectMemory(int64_t offset, size_t size) {
-  return ERROR_ENOSYS;
-}
-
+// libc then uses UTC for the time.
 
 int
 sceKernelConvertUtcToLocaltime(time_t utc, time_t *local, void *timesec,

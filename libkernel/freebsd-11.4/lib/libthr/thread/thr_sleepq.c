@@ -63,11 +63,6 @@ _sleepq_alloc(void)
 {
 	struct sleepqueue *sq;
 
-#ifdef __SCE__	/* see _thr_alloc() */
-	if (_thr_initial == NULL)
-		sq = __sce_early_malloc(sizeof(struct sleepqueue));
-	else
-#endif
 	sq = calloc(1, sizeof(struct sleepqueue));
 	TAILQ_INIT(&sq->sq_blocked);
 	SLIST_INIT(&sq->sq_freeq);

@@ -90,10 +90,13 @@ unlock(void) {
 static void*
 map_direct(size_t size) {
   void *addr = 0;
+  int64_t total = sceKernelGetDirectMemorySize();
   int64_t offset;
 
-  if(sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), size,
-                                   CHUNK_SIZE, MEMORY_TYPE, &offset)) {
+  // The PS5 may give direct memory to a process that has none. Do not take it.
+  if(total <= 0 ||
+     sceKernelAllocateDirectMemory(0, total, size, CHUNK_SIZE, MEMORY_TYPE,
+                                   &offset)) {
     return MAP_FAILED;
   }
 

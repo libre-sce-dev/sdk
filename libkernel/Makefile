@@ -19,8 +19,9 @@ include ../Makefile.inc
 # libkernel.a, for static programs. Others use the libkernel of the console, see
 # stubs/.
 
-FREEBSD := freebsd-11.4
-LIBC    := ../libc/$(FREEBSD)/lib/libc
+FREEBSD   := freebsd-11.4
+FREEBSD13 := freebsd-13.1
+LIBC      := ../libc/$(FREEBSD)/lib/libc
 
 CFLAGS := -std=gnu99 -O2 -fPIC -fno-builtin -fno-short-wchar -nostdinc
 CFLAGS += -fno-visibility-from-dllstorageclass -fvisibility=default
@@ -40,8 +41,9 @@ FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthr/arch/amd64/include
 FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthr/thread
 FREEBSD_CFLAGS += -I$(FREEBSD)/lib/libthread_db
 FREEBSD_CFLAGS += -I$(FREEBSD)/libexec/rtld-elf
+FREEBSD_CFLAGS += -I$(FREEBSD13)/libexec/rtld-elf
 
-SOURCES := $(shell find $(FREEBSD) -name '*.[cS]') $(wildcard sce/*.c)
+SOURCES := $(shell find $(FREEBSD) $(FREEBSD13) -name '*.[cS]') $(wildcard sce/*.c)
 OBJS    := $(addsuffix .o,$(basename $(SOURCES)))
 
 ORBIS_OBJS    := $(addprefix obj/orbis/,$(OBJS))
@@ -60,11 +62,11 @@ obj/orbis/libkernel.a obj/prospero/libkernel.a:
 	rm -f $@
 	$(AR) -qcs $@ $^
 
-obj/orbis/$(FREEBSD)/%.o: $(FREEBSD)/%.c Makefile
+obj/orbis/freebsd-%.o: freebsd-%.c Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-scei-ps4 -c $(FREEBSD_CFLAGS) $(EXTRA) -o $@ $<
 
-obj/orbis/$(FREEBSD)/%.o: $(FREEBSD)/%.S Makefile
+obj/orbis/freebsd-%.o: freebsd-%.S Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-scei-ps4 -c $(FREEBSD_CFLAGS) -o $@ $<
 
@@ -72,20 +74,17 @@ obj/orbis/%.o: %.c Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-scei-ps4 -c $(SCE_CFLAGS) -o $@ $<
 
-obj/prospero/$(FREEBSD)/%.o: $(FREEBSD)/%.c Makefile
+obj/prospero/freebsd-%.o: freebsd-%.c Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-sie-ps5 -c $(FREEBSD_CFLAGS) $(EXTRA) -o $@ $<
 
-obj/prospero/$(FREEBSD)/%.o: $(FREEBSD)/%.S Makefile
+obj/prospero/freebsd-%.o: freebsd-%.S Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-sie-ps5 -c $(FREEBSD_CFLAGS) -o $@ $<
 
 obj/prospero/%.o: %.c Makefile
 	@mkdir -p $(@D)
 	$(CC) -target x86_64-sie-ps5 -c $(SCE_CFLAGS) -o $@ $<
-
-# See sce/early_malloc.c
-%/gen/tls.o: EXTRA := -D__je_bootstrap_malloc=__sce_early_malloc
 
 # These run before the canary is set.
 %/gen/tls.o %/gen/auxv.o %/secure/stack_protector.o: EXTRA += -fno-stack-protector
