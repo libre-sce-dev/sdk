@@ -47,7 +47,7 @@ $(NID_DB):
 	$(PYTHON) genstub.py --version-script $^ > $*.ver
 
 orbis/%.o: orbis/%.c
-	$(CC) -target x86_64-sce-ps4 -c $(CFLAGS) -o $@ $^
+	$(CC) -target x86_64-scei-ps4 -c $(CFLAGS) -o $@ $^
 
 orbis/%.so: orbis/%.o
 	$(LD) -m elf_x86_64 -shared -soname $*.sprx --version-script orbis/$*.ver -o $@ $<
