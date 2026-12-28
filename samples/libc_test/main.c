@@ -157,6 +157,30 @@ test_malloc_large(void) {
 }
 
 
+// The compiler takes for granted that memory from C++'s new has this alignment.
+static int
+test_malloc_alignment(void) {
+  void *ptrs[1000];
+
+  for(int i=0; i<1000; i++) {
+    CHECK((ptrs[i]=malloc(17 + i)));
+    CHECK(!((uintptr_t)ptrs[i] % 32));
+    CHECK((ptrs[i]=realloc(ptrs[i], 17 + 2 * i)));
+    CHECK(!((uintptr_t)ptrs[i] % 32));
+  }
+  for(int i=0; i<1000; i++) {
+    free(ptrs[i]);
+    CHECK((ptrs[i]=calloc(1, 17 + i)));
+    CHECK(!((uintptr_t)ptrs[i] % 32));
+  }
+  for(int i=0; i<1000; i++) {
+    free(ptrs[i]);
+  }
+
+  return 0;
+}
+
+
 static int
 test_malloc_reuse(void) {
   // far more than there is memory, unless it is given back
@@ -441,6 +465,7 @@ main(void) {
   run("stdio locks", test_stdio_lock);
   run("large malloc", test_malloc_large);
   run("malloc and free", test_malloc_reuse);
+  run("malloc alignment", test_malloc_alignment);
   run("environment", test_environment);
   run("files", test_files);
   run("directory", test_directory);

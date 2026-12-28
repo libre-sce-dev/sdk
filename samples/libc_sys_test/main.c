@@ -29,6 +29,7 @@ along with this program; see the file COPYING. If not, see
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pthread_np.h>
 #include <sched.h>
 #include <semaphore.h>
 #include <setjmp.h>
@@ -901,6 +902,45 @@ test_threads(void) {
 
 
 static int
+test_thread_names(void) {
+  char old[64];
+  char name[64];
+  pthread_t thread;
+
+  // of this thread
+  pthread_get_name_np(pthread_self(), old, sizeof(old));
+  pthread_set_name_np(pthread_self(), "main thread");
+  pthread_get_name_np(pthread_self(), name, sizeof(name));
+  CHECK(!strcmp(name, "main thread"));
+
+  // a small buffer gets the start of the name, and nothing is written after it
+  memset(name, 'x', sizeof(name));
+  pthread_get_name_np(pthread_self(), name, 5);
+  CHECK(!strcmp(name, "main"));
+  CHECK(name[5] == 'x');
+
+  // a name has at most 31 characters, a longer one is rejected
+  pthread_set_name_np(pthread_self(), "1234567890123456789012345678901");
+  pthread_get_name_np(pthread_self(), name, sizeof(name));
+  CHECK(!strcmp(name, "1234567890123456789012345678901"));
+  pthread_set_name_np(pthread_self(), "12345678901234567890123456789012");
+  pthread_get_name_np(pthread_self(), name, sizeof(name));
+  CHECK(!strcmp(name, "1234567890123456789012345678901"));
+  pthread_set_name_np(pthread_self(), old);
+
+  // of another thread
+  CHECK(!pthread_create(&thread, 0, sleeping_thread, 0));
+  pthread_set_name_np(thread, "sleeper");
+  pthread_get_name_np(thread, name, sizeof(name));
+  CHECK(!pthread_cancel(thread));
+  CHECK(!pthread_join(thread, 0));
+  CHECK(!strcmp(name, "sleeper"));
+
+  return 0;
+}
+
+
+static int
 test_system_info(void) {
   struct utsname uts;
   struct rusage ru;
@@ -1310,6 +1350,7 @@ main(int argc, char **argv) {
   run("system info", test_system_info);
   run("sleep", test_sleep);
   run("threads", test_threads);
+  run("thread names", test_thread_names);
   run("backtrace", test_backtrace);
   run("processes", test_processes);
   run("spawn", test_spawn);
