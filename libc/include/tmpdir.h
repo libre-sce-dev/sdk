@@ -15,7 +15,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
 // Included before the files of stdio that make temporary files, see the makefile.
-// There is no /tmp, and an app has its own folder, see sce/tmpdir.c.
+// There is no /tmp, and an app has its own folder, see sce/config/tmpdir.c.
 
 #include <paths.h>
 #include <stdio.h>

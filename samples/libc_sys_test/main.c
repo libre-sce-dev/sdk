@@ -1406,7 +1406,7 @@ test_spawn(void) {
   // no child is left behind
   CHECK(waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
 
-  // see sce/shell_path.c in libc
+  // see sce/config/shell_path.c in libc
   CHECK(!setenv("SHELL", "/does/not/exist", 1));
   status = system("exit 0");
   CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 127);

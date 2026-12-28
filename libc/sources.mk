@@ -756,48 +756,55 @@ FREEBSD_SOURCES += lib/libc/uuid/uuid_to_string.c
 SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_getaffinity.c
 SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_setaffinity.c
 
-SCE_SOURCES += sce/accept4.c
-SCE_SOURCES += sce/backtrace.c
-SCE_SOURCES += sce/clock_nanosleep.c
-SCE_SOURCES += sce/cxa_thread_atexit.c
-SCE_SOURCES += sce/dirblksiz.c
-SCE_SOURCES += sce/dlfcn.c
-SCE_SOURCES += sce/etc.c
-SCE_SOURCES += sce/faccessat.c
-SCE_SOURCES += sce/fcntl.c
-SCE_SOURCES += sce/fork.c
-SCE_SOURCES += sce/getpagesizes.c
-SCE_SOURCES += sce/grp.c
-SCE_SOURCES += sce/if_data.c
-SCE_SOURCES += sce/init_env.c
-SCE_SOURCES += sce/interposing.c
-SCE_SOURCES += sce/locale_name.c
-SCE_SOURCES += sce/malloc.c
-SCE_SOURCES += sce/malloc_conf.c
-SCE_SOURCES += sce/malloc_pages.c
-SCE_SOURCES += sce/nameservers.c
-SCE_SOURCES += sce/nsdispatch.c
-SCE_SOURCES += sce/passwd.c
-SCE_SOURCES += sce/pipe2.c
-SCE_SOURCES += sce/posix_fadvise.c
-SCE_SOURCES += sce/ppoll.c
-SCE_SOURCES += sce/pthread_cancel.c
-SCE_SOURCES += sce/pthread_get_name_np.c
-SCE_SOURCES += sce/readlinkat.c
-SCE_SOURCES += sce/recvfrom.c
-SCE_SOURCES += sce/shell_path.c
-SCE_SOURCES += sce/socket.c
-SCE_SOURCES += sce/socketpair.c
-SCE_SOURCES += sce/spawn.c
-SCE_SOURCES += sce/syscall.c
-SCE_SOURCES += sce/syscalls.c
-SCE_SOURCES += sce/sysctl.c
-SCE_SOURCES += sce/thread_init.c
-SCE_SOURCES += sce/timezone.c
-SCE_SOURCES += sce/tmpdir.c
-SCE_SOURCES += sce/uname_sysctl.c
-SCE_SOURCES += sce/unicode.c
-SCE_SOURCES += sce/unloaded.c
+# settings and data that FreeBSD reads from files
+SCE_SOURCES += sce/config/etc.c
+SCE_SOURCES += sce/config/grp.c
+SCE_SOURCES += sce/config/locale_name.c
+SCE_SOURCES += sce/config/nameservers.c
+SCE_SOURCES += sce/config/nsdispatch.c
+SCE_SOURCES += sce/config/passwd.c
+SCE_SOURCES += sce/config/shell_path.c
+SCE_SOURCES += sce/config/timezone.c
+SCE_SOURCES += sce/config/tmpdir.c
+SCE_SOURCES += sce/config/unicode.c
+
+# system calls that are missing, or work differently
+SCE_SOURCES += sce/kernel/accept4.c
+SCE_SOURCES += sce/kernel/clock_nanosleep.c
+SCE_SOURCES += sce/kernel/dirblksiz.c
+SCE_SOURCES += sce/kernel/faccessat.c
+SCE_SOURCES += sce/kernel/fcntl.c
+SCE_SOURCES += sce/kernel/getpagesizes.c
+SCE_SOURCES += sce/kernel/if_data.c
+SCE_SOURCES += sce/kernel/pipe2.c
+SCE_SOURCES += sce/kernel/posix_fadvise.c
+SCE_SOURCES += sce/kernel/ppoll.c
+SCE_SOURCES += sce/kernel/readlinkat.c
+SCE_SOURCES += sce/kernel/recvfrom.c
+SCE_SOURCES += sce/kernel/socket.c
+SCE_SOURCES += sce/kernel/socketpair.c
+SCE_SOURCES += sce/kernel/syscall.c
+SCE_SOURCES += sce/kernel/syscalls.c
+SCE_SOURCES += sce/kernel/sysctl.c
+SCE_SOURCES += sce/kernel/uname_sysctl.c
+
+# hooks for jemalloc
+SCE_SOURCES += sce/malloc/malloc.c
+SCE_SOURCES += sce/malloc/malloc_conf.c
+SCE_SOURCES += sce/malloc/malloc_pages.c
+
+# start and exit of a program, threads, processes and loaded modules
+SCE_SOURCES += sce/runtime/backtrace.c
+SCE_SOURCES += sce/runtime/cxa_thread_atexit.c
+SCE_SOURCES += sce/runtime/dlfcn.c
+SCE_SOURCES += sce/runtime/fork.c
+SCE_SOURCES += sce/runtime/init_env.c
+SCE_SOURCES += sce/runtime/interposing.c
+SCE_SOURCES += sce/runtime/pthread_cancel.c
+SCE_SOURCES += sce/runtime/pthread_get_name_np.c
+SCE_SOURCES += sce/runtime/spawn.c
+SCE_SOURCES += sce/runtime/thread_init.c
+SCE_SOURCES += sce/runtime/unloaded.c
 
 ORBIS_SOURCES += orbis/kexec.c orbis/posix_openpt.c
 

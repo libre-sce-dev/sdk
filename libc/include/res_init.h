@@ -15,7 +15,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
 // Included before res_init.c, see the makefile. Makes it ask
-// sce/nameservers.c for the servers, as there is no /etc/resolv.conf.
+// sce/config/nameservers.c for the servers, as there is no /etc/resolv.conf.
 
 #define NO_RESOLV_CONF
 #define get_nameservers __sce_get_nameservers

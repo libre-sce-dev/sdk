@@ -28,7 +28,7 @@ CFLAGS += -idirafter $(shell $(CC) -print-resource-dir)/include
 CFLAGS += -MD -MP -Iinclude
 
 SCE_CFLAGS := $(CFLAGS) -Wall -Werror -Wno-pointer-sign
-SCE_CFLAGS += -I$(LIBC)/include -I$(LIBC)/locale -I$(LIBC)/resolv -Isce
+SCE_CFLAGS += -I$(LIBC)/include -I$(LIBC)/locale -I$(LIBC)/resolv
 
 # FreeBSD's sources are kept close to the original, so silence their warnings
 FREEBSD_CFLAGS := $(CFLAGS) -w -include include/sce_private.h
@@ -108,15 +108,15 @@ obj/prospero/%.o: %.c Makefile
 
 # Flags for single files, most of them in place of a change to the source.
 
-# The time zone in the settings of the console, see sce/timezone.c.
+# The time zone in the settings of the console, see sce/config/timezone.c.
 %/stdtime/localtime.o: EXTRA := -fwrapv -Dgetenv=__sce_tz_getenv
 
-# The C locale uses UTF-8, see sce/unicode.c and sce/locale_name.c.
+# The C locale uses UTF-8, see sce/config/unicode.c and sce/config/locale_name.c.
 %/locale/setrunelocale.o: EXTRA := \
 	-D_none_init=_UTF8_init -Dstrcmp=__sce_locale_strcmp
 %/locale/collate.o %/locale/ldpart.o: EXTRA := -Dstrcmp=__sce_locale_strcmp
 
-# See sce/cxa_thread_atexit.c and sce/unloaded.c.
+# See sce/runtime/cxa_thread_atexit.c and sce/runtime/unloaded.c.
 %/stdlib/cxa_thread_atexit_impl.o: EXTRA := \
 	-D__cxa_thread_atexit_impl=__cxa_thread_atexit_unused \
 	-D__cxa_thread_atexit_hidden=__cxa_thread_atexit_real
@@ -127,10 +127,10 @@ obj/prospero/%.o: %.c Makefile
 # programs would clash with it.
 %/nls/msgcat.o: EXTRA := -Dcache=__msgcat_cache
 
-# See sce/malloc_conf.c and sce/malloc.c.
+# See sce/malloc/malloc_conf.c and sce/malloc/malloc.c.
 %/src/jemalloc.o: EXTRA := -Dreadlink=__sce_malloc_readlink \
 	-include include/je_malloc.h
-# See sce/malloc_pages.c.
+# See sce/malloc/malloc_pages.c.
 %/src/pages.o: EXTRA := \
 	-Dmmap=__sce_malloc_mmap -Dmunmap=__sce_malloc_munmap
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
@@ -138,7 +138,7 @@ obj/prospero/%.o: %.c Makefile
 %/gen/semctl.o: EXTRA := -DNO_COMPAT7
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h
 %/resolv/res_init.o: EXTRA := -include include/res_init.h
-# See sce/nameservers.c.
+# See sce/config/nameservers.c.
 %/resolv/res_state.o: EXTRA := -Dstat=__sce_stat_resconf
 %/net/getaddrinfo.o %/net/gethostbydns.o %/net/gethostbyht.o \
 %/net/getprotoent.o %/net/getservent.o: EXTRA := -include include/etc.h

@@ -20,7 +20,7 @@ along with this program; see the file COPYING. If not, see
 #include <stdio.h>
 #include <syslog.h>
 
-// See sce/etc.c.
+// See sce/config/etc.c.
 #define fopen __sce_fopen_etc
 FILE* __sce_fopen_etc(const char *path, const char *mode);
 

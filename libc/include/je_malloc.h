@@ -15,7 +15,7 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
 // Included before jemalloc.c, see the makefile. Renames three functions, which
-// sce/malloc.c calls.
+// sce/malloc/malloc.c calls.
 
 #include <sys/cdefs.h>
 
