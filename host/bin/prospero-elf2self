@@ -708,7 +708,8 @@ def fake_sign(elf, headers, phdrs, paid, ptype, app_version, fw_version, auth_in
 
 
 def static_executable(elf):
-    '''A static executable is loaded as it was linked. This only leaves out program headers that are empty.'''
+    '''A static executable is loaded as it was linked. This only leaves out program headers that are empty,
+    and marks it as a program for the PS5, or it would run as one for the PS4.'''
     phoff = struct.unpack_from("<Q", elf, 32)[0]
     phdrs = program_headers(elf)
     used = [p for p in phdrs if p.memsz or p.type == PT_SCE_PROCPARAM]
@@ -716,6 +717,7 @@ def static_executable(elf):
     out[phoff:phoff + PHDR.size * len(phdrs)] = \
         b"".join(PHDR.pack(*p) for p in used).ljust(PHDR.size * len(phdrs), b"\0")
     struct.pack_into("<H", out, 56, len(used))
+    out[7:9] = 9, 2  # FreeBSD, and the ABI version, as in elf_header()
     return bytes(out)
 
 

@@ -21,7 +21,7 @@ CFLAGS += -ffreestanding -fno-builtin -nostdlib -fPIC
 CFLAGS += -fno-visibility-from-dllstorageclass
 CFLAGS += -Wall -Werror
 
-EMPTY_OBJS     := crti.o crtn.o crtbegin.o crtend.o crtbeginS.o crtendS.o
+EMPTY_OBJS     := crti.o crtn.o crtbegin.o crtend.o crtbeginS.o crtendS.o crtbeginT.o
 ORBIS_OBJS     := crt1-orbis.o crtbeginS-orbis.o
 PROSPERO_OBJS  := crt1-prospero.o crtbeginS-prospero.o
 

@@ -36,18 +36,23 @@ typedef struct {
 /**
  * Dependencies provided by the ELF linker.
  **/
-extern const Elf64_Dyn _DYNAMIC[] __attribute__((visibility("hidden")));
+// a static program does not have this one
+extern const Elf64_Dyn _DYNAMIC[] __attribute__((weak, visibility("hidden")));
 extern const char __image_base[] __attribute__((visibility("hidden")));
 extern const char __bss_start[] __attribute__((visibility("hidden")));
 
 
 /**
- * Dependencies provided by libkernel.sprx
+ * Dependencies provided by libkernel.sprx. Those that are weak are only used to
+ * load libraries, which a static program does not do.
  **/
 extern int access(const char* path, int mode);
 extern int mlock(const void* addr, unsigned long size);
+__attribute__((weak))
 extern int sceKernelDebugOutText(int channel, const char *text);
+__attribute__((weak))
 extern const char* sceKernelGetFsSandboxRandomWord(void);
+__attribute__((weak))
 extern int sceKernelLoadStartModule(const char* path, unsigned int argc,
 				    const char* argv, unsigned int flags,
 				    void* opts, int* res);
@@ -64,6 +69,7 @@ extern int strcmp(const char *s1, const char *s2);
 /**
  * Dependencies provided by libSceSysmodule.sprx
  **/
+__attribute__((weak))
 extern int sceSysmoduleLoadModuleInternal(unsigned int id);
 
 
@@ -358,6 +364,11 @@ rtld_init(void) {
   // Read all pages now
   mlock(__image_base, __bss_start - __image_base);
 #endif
+
+  // a static program has no libraries
+  if(!_DYNAMIC) {
+    return 0;
+  }
 
   // find lookup tables
   for(int i=0; _DYNAMIC[i].d_tag!=DT_NULL; i++) {

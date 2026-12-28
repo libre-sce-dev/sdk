@@ -15,6 +15,7 @@ PHDRS {
 SECTIONS {
     . = CONSTANT(MAXPAGESIZE);
     .text : ALIGN(CONSTANT(MAXPAGESIZE)) {
+        PROVIDE_HIDDEN(__image_base = .);
         *(.text .text.*)
         *(.iplt)
     } : text
