@@ -47,16 +47,9 @@ FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/jemalloc/include
 
 LIBC_OBJS := $(addprefix $(FREEBSD)/,$(FREEBSD_SOURCES)) $(SCE_SOURCES)
 LIBC_OBJS := $(addsuffix .o,$(basename $(LIBC_OBJS)))
-LIBM_OBJS := $(addprefix $(FREEBSD)/,$(addsuffix .o,$(basename $(LIBM_SOURCES))))
 
-ORBIS_LIBC_OBJS := $(addprefix obj/orbis/,$(LIBC_OBJS) $(ORBIS_SOURCES:.c=.o))
-ORBIS_LIBM_OBJS := $(addprefix obj/orbis/,$(LIBM_OBJS))
-
-PROSPERO_LIBC_OBJS := $(addprefix obj/prospero/,$(LIBC_OBJS) $(PROSPERO_SOURCES:.c=.o))
-PROSPERO_LIBM_OBJS := $(addprefix obj/prospero/,$(LIBM_OBJS))
-
-ORBIS_LIBS    := obj/orbis/libc.a obj/orbis/libm.a
-PROSPERO_LIBS := obj/prospero/libc.a obj/prospero/libm.a
+ORBIS_OBJS    := $(addprefix obj/orbis/,$(LIBC_OBJS) $(ORBIS_SOURCES:.c=.o))
+PROSPERO_OBJS := $(addprefix obj/prospero/,$(LIBC_OBJS) $(PROSPERO_SOURCES:.c=.o))
 
 # Part of libc.a
 EMPTY_LIBS := libdl.a libpthread.a libexecinfo.a
@@ -68,14 +61,12 @@ EMPTY_LIBS += libc_stub_weak.a
 .PHONY: all clean install
 
 
-all: $(ORBIS_LIBS) $(PROSPERO_LIBS) $(EMPTY_LIBS)
+all: obj/orbis/libc.a obj/prospero/libc.a $(EMPTY_LIBS)
 
-obj/orbis/libc.a: $(ORBIS_LIBC_OBJS)
-obj/orbis/libm.a: $(ORBIS_LIBM_OBJS)
-obj/prospero/libc.a: $(PROSPERO_LIBC_OBJS)
-obj/prospero/libm.a: $(PROSPERO_LIBM_OBJS)
+obj/orbis/libc.a: $(ORBIS_OBJS)
+obj/prospero/libc.a: $(PROSPERO_OBJS)
 
-$(ORBIS_LIBS) $(PROSPERO_LIBS):
+obj/orbis/libc.a obj/prospero/libc.a:
 	rm -f $@
 	$(AR) -qcs $@ $^
 
@@ -148,23 +139,13 @@ obj/prospero/%.o: %.c Makefile
 	EXTRA := -include include/tmpdir.h
 %/sys/futimens.o %/sys/utimensat.o: EXTRA := -include include/utimensat.h
 
-# As in FreeBSD's makefile of libm, but do not let the compiler make fma() of
-# x * y + z, which it does for the CPU of the PS5. That is not done on FreeBSD,
-# and some functions count on how the product is rounded.
-$(ORBIS_LIBM_OBJS) $(PROSPERO_LIBM_OBJS): EXTRA := \
-	-fbuiltin -fno-math-errno \
-	-ffp-exception-behavior=maytrap -ffp-contract=off \
-	-I$(FREEBSD)/lib/msun/x86 -I$(FREEBSD)/lib/msun/ld80 -I$(FREEBSD)/lib/msun/amd64 \
-	-I$(FREEBSD)/lib/msun/src
-
 clean:
 	rm -rf obj *.a
 
 install: all
 	install -d $(DESTDIR)/orbis/lib
 	install -d $(DESTDIR)/prospero/lib
-	install -m 644 $(ORBIS_LIBS) $(EMPTY_LIBS) $(DESTDIR)/orbis/lib
-	install -m 644 $(PROSPERO_LIBS) $(EMPTY_LIBS) $(DESTDIR)/prospero/lib
+	install -m 644 obj/orbis/libc.a $(EMPTY_LIBS) $(DESTDIR)/orbis/lib
+	install -m 644 obj/prospero/libc.a $(EMPTY_LIBS) $(DESTDIR)/prospero/lib
 
--include $(ORBIS_LIBC_OBJS:.o=.d) $(ORBIS_LIBM_OBJS:.o=.d)
--include $(PROSPERO_LIBC_OBJS:.o=.d) $(PROSPERO_LIBM_OBJS:.o=.d)
+-include $(ORBIS_OBJS:.o=.d) $(PROSPERO_OBJS:.o=.d)

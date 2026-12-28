@@ -17,7 +17,7 @@
 include Makefile.inc
 
 TOPTARGETS := all clean install
-SUBDIRS    := crt stubs include libc libkernel host
+SUBDIRS    := crt stubs include libc libm libkernel host
 
 .PHONY: $(TOPTARGETS) $(SUBDIRS)
 

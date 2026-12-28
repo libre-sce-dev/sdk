@@ -20,7 +20,8 @@ too: its rules for issues and pull requests apply to work done with AI tools.
 |---|---|
 | `crt/` | Startup code; one `crt1.c` for dynamic and static programs |
 | `include/` | FreeBSD headers |
-| `libc/` | `libc.a` and `libm.a`, for all programs |
+| `libc/` | `libc.a`, for all programs |
+| `libm/` | `libm.a`, for all programs |
 | `libkernel/` | `libkernel.a` with libthr, for static programs only |
 | `stubs/` | Stubs to link with the libraries of the consoles, made by `genstub.py` |
 | `host/` | Compiler wrappers, linker scripts, and tools to package and deploy |
@@ -30,7 +31,7 @@ too: its rules for issues and pull requests apply to work done with AI tools.
 - `sce/` has our own code. Keep it out of the `freebsd-*` folders.
 - FreeBSD files keep their upstream path, so that they are easy to compare.
 - The sources of libc are listed in `libc/sources.mk`; add new files there. The
-  makefile of libkernel finds its sources by itself.
+  makefiles of libm and libkernel find their sources by themselves.
 - iconv and libc++ are left out on purpose; they come from pacbrew. The SDK alone
   can therefore not build most C++ programs.
 
