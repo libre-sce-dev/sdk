@@ -756,6 +756,7 @@ SCE_SOURCES += sce/pipe2.c
 SCE_SOURCES += sce/posix_fadvise.c
 SCE_SOURCES += sce/ppoll.c
 SCE_SOURCES += sce/pthread_cancel.c
+SCE_SOURCES += sce/pthread_get_name_np.c
 SCE_SOURCES += sce/readlinkat.c
 SCE_SOURCES += sce/recvfrom.c
 SCE_SOURCES += sce/semctl.c
