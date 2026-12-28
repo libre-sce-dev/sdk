@@ -484,6 +484,7 @@ test_unwind_table(void) {
 static int
 test_modules(void) {
   Dl_info info;
+  void *handle;
 
   if(!_DYNAMIC) {
     print("not in a static program, ");
@@ -492,6 +493,12 @@ test_modules(void) {
   CHECK(dladdr(main, &info));
   print(info.dli_fname);
   print(", ");
+
+  CHECK(!dlopen("does_not_exist.sprx", RTLD_LAZY));
+  CHECK(dlerror());
+  CHECK((handle=dlopen("libSceRandom.sprx", RTLD_LAZY)));
+  CHECK(dlsym(handle, "sceRandomGetRandomNumber"));
+  CHECK(!dlclose(handle));
 
   return 0;
 }
