@@ -35,7 +35,10 @@ along with this program; see the file COPYING. If not, see
 
 #define KEEP_FREE  ((size_t)128 << 20)
 #define CHUNK_SIZE ((size_t)2 << 20) // that of jemalloc
-#define MAX_BLOCKS 4096
+
+// One for each chunk of the 16 GiB that the PS5 has, so that there is always room
+// when jemalloc gives back the middle of a block, which splits it in two.
+#define MAX_BLOCKS 8192
 
 // Memory that the CPU caches, for programs and the GPU
 #ifdef __ORBIS__
