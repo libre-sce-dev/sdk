@@ -44,6 +44,14 @@ along with this program; see the file COPYING. If not, see
 int __cxa_thread_atexit(void (*fn)(void*), void *arg, void *dso);
 extern void *__dso_handle;
 
+// A static program does not have this one.
+extern const char _DYNAMIC[] __attribute__((weak, visibility("hidden")));
+
+// The second one needs more alignment than the first, which it also asks of the
+// memory with the initial values.
+static _Thread_local long tls_data = 0x1234567890;
+static _Thread_local char tls_zero[32] __attribute__((aligned(32)));
+
 static int failed;
 static int dtor_order;
 static char path[1024];
@@ -303,6 +311,39 @@ test_thread_local(void) {
 }
 
 
+static void*
+check_tls(void *arg) {
+  if(tls_data != 0x1234567890 || (uintptr_t)tls_zero % 32) {
+    return 0;
+  }
+  for(int i=0; i<sizeof(tls_zero); i++) {
+    if(tls_zero[i]) {
+      return 0;
+    }
+  }
+
+  // other threads are not to see these
+  tls_data = 1;
+  memset(tls_zero, 1, sizeof(tls_zero));
+
+  return arg;
+}
+
+
+static int
+test_thread_local_init(void) {
+  pthread_t thread;
+  void *res;
+
+  CHECK(check_tls(&failed));
+  CHECK(!pthread_create(&thread, 0, check_tls, &failed));
+  CHECK(!pthread_join(thread, &res));
+  CHECK(res == &failed);
+
+  return 0;
+}
+
+
 static int
 test_locale(void) {
   wchar_t wcs[8];
@@ -387,33 +428,70 @@ test_math(void) {
 }
 
 
+// Whether the table for unwinding has the function at the given address.
+static int
+has_unwind_entry(const char *hdr, size_t size, uintptr_t func) {
+  const int32_t *table = (const int32_t*)(hdr + 12);
+  uint32_t count;
+
+  // version 1, with the encodings that linkers use
+  if(size < 12 || memcmp(hdr, "\x01\x1b\x03\x3b", 4)) {
+    return 0;
+  }
+  memcpy(&count, hdr + 8, sizeof(count));
+  for(uint32_t i=0; i<count && 12 + (i + 1)*8 <= size; i++) {
+    if((uintptr_t)hdr + table[i*2] == func) {
+      return 1;
+    }
+  }
+
+  return 0;
+}
+
+
 static int
 find_main(struct dl_phdr_info *info, size_t size, void *arg) {
-  int has_eh_frame = 0;
+  int has_entry = 0;
   int has_main = 0;
 
   for(int i=0; i<info->dlpi_phnum; i++) {
     const Elf_Phdr *ph = &info->dlpi_phdr[i];
     uintptr_t addr = info->dlpi_addr + ph->p_vaddr;
 
-    has_eh_frame |= ph->p_type == PT_GNU_EH_FRAME;
-    has_main |= ph->p_type == PT_LOAD && (uintptr_t)main >= addr &&
-                (uintptr_t)main - addr < ph->p_memsz;
+    if(ph->p_type == PT_LOAD && (uintptr_t)main >= addr &&
+       (uintptr_t)main - addr < ph->p_memsz) {
+      has_main = 1;
+    }
+    if(ph->p_type == PT_GNU_EH_FRAME) {
+      has_entry |= has_unwind_entry((const char*)addr, ph->p_memsz,
+                                    (uintptr_t)main);
+    }
   }
 
-  return has_main ? 1 + has_eh_frame : 0;
+  return has_main ? 1 + has_entry : 0;
 }
 
 
 // C++ exceptions depend on dl_iterate_phdr().
 static int
+test_unwind_table(void) {
+  CHECK(dl_iterate_phdr(find_main, 0) == 2);
+
+  return 0;
+}
+
+
+static int
 test_modules(void) {
   Dl_info info;
 
+  if(!_DYNAMIC) {
+    print("not in a static program, ");
+    return 0;
+  }
   CHECK(dladdr(main, &info));
   print(info.dli_fname);
   print(", ");
-  CHECK(dl_iterate_phdr(find_main, 0) == 2);
 
   return 0;
 }
@@ -461,6 +539,8 @@ on_exit(void) {
 int
 main(void) {
   print("libc_test\n");
+  // first, as malloc() has such variables too
+  run("thread_local initial values", test_thread_local_init);
   run("malloc in threads", test_malloc_threads);
   run("stdio locks", test_stdio_lock);
   run("large malloc", test_malloc_large);
@@ -475,6 +555,7 @@ main(void) {
   run("time", test_time);
   run("random", test_random);
   run("math", test_math);
+  run("unwind table", test_unwind_table);
   run("modules", test_modules);
   run("fork", test_fork);
   atexit(on_exit);
