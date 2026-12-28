@@ -1296,6 +1296,48 @@ test_threads(void) {
 }
 
 
+static void*
+receiving_thread(void *arg) {
+  int *fds = arg;
+  char c;
+
+  // the second element tells which function to use
+  if(fds[1]) {
+    recvfrom(fds[0], &c, 1, 0, 0, 0);
+  } else {
+    recv(fds[0], &c, 1, 0);
+  }
+
+  return 0;
+}
+
+
+// A thread that waits for data can be canceled.
+static int
+test_cancel_receive(void) {
+  pthread_t thread;
+  void *ret;
+  int sv[2];
+
+  for(int i=0; i<2; i++) {
+    CHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, sv));
+    int arg[2] = {sv[0], i};
+
+    CHECK(!pthread_create(&thread, 0, receiving_thread, arg));
+    usleep(100000);
+    CHECK(!pthread_cancel(thread));
+    usleep(100000);
+    CHECK(write(sv[1], "x", 1) == 1); // ends a thread that is still there
+    CHECK(!pthread_join(thread, &ret));
+    CHECK(ret == PTHREAD_CANCELED);
+    CHECK(!close(sv[0]));
+    CHECK(!close(sv[1]));
+  }
+
+  return 0;
+}
+
+
 static int
 test_thread_names(void) {
   char old[64];
@@ -1786,6 +1828,7 @@ main(int argc, char **argv) {
   run("sleep", test_sleep);
   run("clock_nanosleep", test_clock_nanosleep);
   run("threads", test_threads);
+  run("cancel recv and recvfrom", test_cancel_receive);
   run("thread names", test_thread_names);
   run("backtrace", test_backtrace);
   run("processes", test_processes);

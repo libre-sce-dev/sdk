@@ -16,26 +16,34 @@ along with this program; see the file COPYING. If not, see
 
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 
 
-ssize_t __sys_recvfrom(int, void *, size_t, int, struct sockaddr *,
-                       socklen_t *);
-
-
+// Calls recvmsg() instead of the system call, as that one is a cancellation point.
 // The kernel may leave out the sender when peeking with an empty buffer, so peek at one byte.
 ssize_t
 recvfrom(int fd, void *buf, size_t len, int flags,
          struct sockaddr * __restrict from, socklen_t * __restrict fromlen) {
+  int empty_peek = !len && (flags & MSG_PEEK) && from;
   char c;
+  struct iovec iov = {
+    .iov_base = empty_peek ? &c : buf,
+    .iov_len = empty_peek ? sizeof c : len
+  };
+  struct msghdr msg = {
+    .msg_name = from,
+    .msg_namelen = from && fromlen ? *fromlen : 0,
+    .msg_iov = &iov,
+    .msg_iovlen = 1
+  };
   ssize_t r;
 
-  if(len || !(flags & MSG_PEEK) || !from) {
-    return __sys_recvfrom(fd, buf, len, flags, from, fromlen);
-  }
-
-  if((r=__sys_recvfrom(fd, &c, sizeof c, flags, from, fromlen)) < 0) {
+  if((r=recvmsg(fd, &msg, flags)) < 0) {
     return r;
   }
+  if(from && fromlen) {
+    *fromlen = msg.msg_namelen;
+  }
 
-  return 0;
+  return empty_peek ? 0 : r;
 }

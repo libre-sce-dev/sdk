@@ -20,6 +20,8 @@ along with this program; see the file COPYING. If not, see
 #include <sched.h>
 #include <signal.h>
 
+#include <sys/socket.h>
+
 #include "libc_private.h"
 #include "spinlock.h"
 
@@ -79,6 +81,7 @@ interpos_func_t __libc_interposing[INTERPOS_MAX] = {
   SLOT(system, __libc_system),
   SLOT(tcdrain, __libc_tcdrain),
   SLOT(fcntl, _fcntl),
+  SLOT(recvfrom, recvfrom),
   SLOT(spinlock, _spinlock),
   SLOT(spinunlock, _spinunlock),
   SLOT(_pthread_mutex_init_calloc_cb, _pthread_mutex_init_calloc_cb),

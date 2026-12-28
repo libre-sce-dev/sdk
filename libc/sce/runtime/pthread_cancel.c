@@ -14,9 +14,9 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-// Of libthr, to make a system call a cancellation point. The functions of
-// libkernel that wait are cancellation points themselves. Weak, as static programs
-// have libthr.
+// Of libthr, to make a system call a cancellation point. Most functions of
+// libkernel that wait are cancellation points themselves, but not fcntl(), kevent(),
+// recv() and sigwait(). Weak, as static programs have libthr.
 void __attribute__((weak))
 _pthread_cancel_enter(int maycancel) {
 }

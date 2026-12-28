@@ -36,7 +36,6 @@ SYSCALL(chown                     , 16);
 SYSCALL(mount                     , 21);
 SYSCALL(unmount                   , 22);
 SYSCALL(ptrace                    , 26);
-SYSCALL(__sys_recvfrom            , 29);
 SYSCALL(ktrace                    , 45);
 SYSCALL(setlogin                  , 50);
 SYSCALL(acct                      , 51);

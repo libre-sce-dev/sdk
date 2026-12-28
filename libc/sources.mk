@@ -455,6 +455,7 @@ FREEBSD_SOURCES += lib/libc/net/ip6opt.c
 FREEBSD_SOURCES += lib/libc/net/linkaddr.c
 FREEBSD_SOURCES += lib/libc/net/map_v4v6.c
 FREEBSD_SOURCES += lib/libc/net/name6.c
+FREEBSD_SOURCES += lib/libc/net/recv.c
 FREEBSD_SOURCES += lib/libc/net/rthdr.c
 FREEBSD_SOURCES += lib/libc/net/sockatmark.c
 FREEBSD_SOURCES += lib/libc/net/sourcefilter.c
