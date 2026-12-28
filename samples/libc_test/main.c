@@ -483,17 +483,25 @@ test_unwind_table(void) {
 
 static int
 test_modules(void) {
-  Dl_info info;
+  Dl_info info, data_info;
   void *handle;
 
-  if(!_DYNAMIC) {
-    print("not in a static program, ");
-    return 0;
-  }
   CHECK(dladdr(main, &info));
+  CHECK(info.dli_fname && *info.dli_fname);
+  CHECK(info.dli_fbase && info.dli_fbase <= (void*)main);
   print(info.dli_fname);
   print(", ");
 
+  // data is in the same module, but the stack is in none
+  CHECK(dladdr(path, &data_info));
+  CHECK(data_info.dli_fbase == info.dli_fbase);
+  CHECK(!dladdr(&info, &data_info));
+  CHECK(dlerror());
+
+  if(!_DYNAMIC) {
+    print("no libraries in a static program, ");
+    return 0;
+  }
   CHECK(!dlopen("does_not_exist.sprx", RTLD_LAZY));
   CHECK(dlerror());
   CHECK((handle=dlopen("libSceRandom.sprx", RTLD_LAZY)));

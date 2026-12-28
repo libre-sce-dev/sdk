@@ -77,6 +77,8 @@ SECTIONS {
         *(.bss .bss.*)
         *(COMMON)
     } : data
+    /* See dladdr() in libc/sce/runtime/dlfcn.c */
+    PROVIDE_HIDDEN(__image_end = .);
 
     /DISCARD/ : {
         *(.note.gnu.property)

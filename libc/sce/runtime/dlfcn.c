@@ -81,6 +81,8 @@ typedef struct dynlib_info_ex {
 // From the linker script. A static program does not have the first one.
 extern const char _DYNAMIC[] __attribute__((weak, visibility("hidden")));
 extern const char __image_base[] __attribute__((visibility("hidden")));
+// Only a static program has this one.
+extern const char __image_end[] __attribute__((weak, visibility("hidden")));
 extern const char __eh_frame_hdr_start[] __attribute__((visibility("hidden")));
 extern const char __eh_frame_hdr_end[] __attribute__((visibility("hidden")));
 
@@ -242,6 +244,16 @@ dladdr(const void* paddr, Dl_info* info) {
   dynlib_info_ex_t mod;
   uintptr_t base;
   int count;
+
+  // the kernel does not list a static program
+  if(!_DYNAMIC && addr >= (uintptr_t)__image_base &&
+     addr < (uintptr_t)__image_end) {
+    info->dli_fname = getprogname();
+    info->dli_fbase = (void*)__image_base;
+    info->dli_sname = 0;
+    info->dli_saddr = 0;
+    return 1;
+  }
 
   if((count=module_list(handles)) < 0) {
     seterror_errno("dladdr", errno);
