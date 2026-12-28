@@ -165,7 +165,7 @@ pts_open_placeholder_fd(int flags) {
     }
   }
 
-  return dup(STDIN_FILENO);
+  return -1;
 }
 
 
