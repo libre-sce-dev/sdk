@@ -69,7 +69,8 @@ SECTIONS {
     . = ALIGN(CONSTANT(MAXPAGESIZE));
     .dynamic : { *(.dynamic) } : data : dynamic
     .data : { *(.data .data.*) } : data
-    .tdata : { *(.tdata .tdata.*) } : data : tls
+    /* Allow aligned vector loads from TLS */
+    .tdata : ALIGN(32) { *(.tdata .tdata.*) } : data : tls
     .tbss : { *(.tbss .tbss.*) } : data : tls
     PROVIDE_HIDDEN(__bss_start = .);
     .bss : {
