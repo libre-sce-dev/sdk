@@ -14,30 +14,32 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
+#include <paths.h>
 #include <stdio.h>
 
 #include <sys/stat.h>
 
-#include "tmpdir.h"
-
 
 const char* sceKernelGetFsSandboxRandomWord(void);
 
+const char* __sce_tmpdir(void);
 
-// There is no /tmp: use the folder outside of the sandbox, or else the one inside.
-int
-__tmpdir(char *buf, size_t size) {
+
+// The folder for temporary files, see include/tmpdir.h: the one outside of the
+// sandbox, or else the one inside.
+const char*
+__sce_tmpdir(void) {
+  static char buf[100];
   const char *word;
   struct stat st;
-  int n;
 
   if(!stat("/user", &st)) {
-    n = snprintf(buf, size, "/user/temp/common_temp");
-  } else if((word=sceKernelGetFsSandboxRandomWord())) {
-    n = snprintf(buf, size, "/%s/common_temp", word);
-  } else {
-    return -1;
+    return "/user/temp/common_temp/";
   }
+  if(!(word=sceKernelGetFsSandboxRandomWord())) {
+    return _PATH_TMP;
+  }
+  snprintf(buf, sizeof(buf), "/%s/common_temp/", word);
 
-  return n < 0 || (size_t)n >= size ? -1 : 0;
+  return buf;
 }

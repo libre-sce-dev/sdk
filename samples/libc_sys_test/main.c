@@ -40,6 +40,7 @@ along with this program; see the file COPYING. If not, see
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <syslog.h>
 #include <threads.h>
 #include <time.h>
 #include <ucontext.h>
@@ -54,6 +55,7 @@ along with this program; see the file COPYING. If not, see
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/select.h>
+#include <sys/sem.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -776,6 +778,120 @@ test_links(void) {
 
 
 static int
+test_temporary_files(void) {
+  char name[L_tmpnam];
+  char *ptr;
+  FILE *f;
+
+  CHECK(tmpnam(name));
+  CHECK(access(name, F_OK) == -1 && errno == ENOENT);
+  CHECK((ptr=tempnam(dir, "abc")));
+  CHECK(!strncmp(ptr, dir, strlen(dir)));
+  CHECK(!strncmp(ptr + strlen(dir), "/abc", 4));
+  free(ptr);
+  CHECK((ptr=tempnam(0, 0)));
+  free(ptr);
+
+  // $TMPDIR is used if it is set
+  CHECK(!setenv("TMPDIR", dir, 1));
+  CHECK((ptr=tempnam(0, "abc")));
+  CHECK(!strncmp(ptr, dir, strlen(dir)));
+  free(ptr);
+  CHECK((f=tmpfile()));
+  CHECK(!fclose(f));
+  CHECK(!setenv("TMPDIR", "/does-not-exist", 1));
+  CHECK(!tmpfile());
+  CHECK(!unsetenv("TMPDIR"));
+  CHECK((f=tmpfile()));
+  CHECK(fputs("hello", f) >= 0);
+  rewind(f);
+  CHECK(fgetc(f) == 'h');
+  CHECK(!fclose(f));
+
+  return 0;
+}
+
+
+static int
+test_file_times(void) {
+  struct timespec times[2] = {{.tv_sec = 1000000}, {.tv_sec = 2000000}};
+  struct stat st;
+  char path[600];
+  int fd;
+
+  snprintf(path, sizeof(path), "%s/times", dir);
+  CHECK((fd=open(path, O_CREAT | O_RDWR, 0600)) >= 0);
+  CHECK(!utimensat(AT_FDCWD, path, times, 0));
+  CHECK(!stat(path, &st));
+  CHECK(st.st_mtime == 2000000);
+
+  // leave one, and set the other to the current time
+  times[0].tv_nsec = UTIME_NOW;
+  times[1].tv_nsec = UTIME_OMIT;
+  CHECK(!futimens(fd, times));
+  CHECK(!fstat(fd, &st));
+  CHECK(st.st_mtime == 2000000);
+  times[0].tv_nsec = UTIME_OMIT;
+  times[1].tv_nsec = UTIME_NOW;
+  CHECK(!utimensat(AT_FDCWD, path, times, 0));
+  CHECK(!stat(path, &st));
+  CHECK(st.st_mtime > 2000000);
+
+  times[0].tv_nsec = 1000000000;
+  CHECK(utimensat(AT_FDCWD, path, times, 0) == -1 && errno == EINVAL);
+  CHECK(!close(fd));
+  CHECK(!unlink(path));
+
+  return 0;
+}
+
+
+static int
+test_syslog(void) {
+  char buf[256] = "";
+  int fds[2];
+  int fd;
+
+  CHECK(!pipe(fds));
+  CHECK((fd=dup(STDERR_FILENO)) >= 0);
+  CHECK(dup2(fds[1], STDERR_FILENO) >= 0);
+  openlog("libc_sys_test", LOG_PERROR, LOG_USER);
+  setlogmask(LOG_UPTO(LOG_WARNING));
+  syslog(LOG_INFO, "not logged");
+  errno = ENOENT;
+  syslog(LOG_ERR, "number %d, %m", 42);
+  closelog();
+  CHECK(setlogmask(0xff) == LOG_UPTO(LOG_WARNING));
+  CHECK(dup2(fd, STDERR_FILENO) >= 0);
+  CHECK(!close(fd));
+  CHECK(!close(fds[1]));
+  CHECK(read(fds[0], buf, sizeof(buf) - 1) > 0);
+  CHECK(!close(fds[0]));
+  CHECK(!strcmp(buf, "libc_sys_test: number 42, No such file or directory\n"));
+
+  return 0;
+}
+
+
+static int
+test_sysv_semaphore(void) {
+  union semun arg = {.val = 7};
+  int id;
+  int val;
+
+  if((id=semget(IPC_PRIVATE, 1, IPC_CREAT | 0600)) < 0) {
+    print("not available (errno %d), ", errno);
+    return 0;
+  }
+  val = semctl(id, 0, SETVAL, arg) ? -1 : semctl(id, 0, GETVAL);
+  CHECK(!semctl(id, 0, IPC_RMID));
+  CHECK(val == 7);
+
+  return 0;
+}
+
+
+static int
 test_mmap(void) {
   size_t size = 1 << 20;
   char path[1024];
@@ -1344,9 +1460,13 @@ main(int argc, char **argv) {
   run("file calls", test_file_calls);
   run("links", test_links);
   run("many files", test_many_files);
+  run("temporary files", test_temporary_files);
+  run("file times", test_file_times);
   run("mmap", test_mmap);
   rmdir(dir);
 
+  run("syslog", test_syslog);
+  run("System V semaphore", test_sysv_semaphore);
   run("system info", test_system_info);
   run("sleep", test_sleep);
   run("threads", test_threads);

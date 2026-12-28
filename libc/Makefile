@@ -134,10 +134,14 @@ obj/prospero/%.o: %.c Makefile
 	-Dmmap=__sce_malloc_mmap -Dmunmap=__sce_malloc_munmap
 %/gen/__xuname.o: EXTRA := -Dsysctl=__sce_uname_sysctl
 %/gen/opendir.o: EXTRA := -include include/opendir.h
+%/gen/semctl.o: EXTRA := -DNO_COMPAT7
 %/net/getifaddrs.o: EXTRA := -include include/getifaddrs.h
 %/resolv/res_init.o: EXTRA := -include include/res_init.h
 %/gen/posix_spawn.o: EXTRA := -include include/posix_spawn.h
 %/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
+%/stdio/tempnam.o %/stdio/tmpfile.o %/stdio/tmpnam.o: \
+	EXTRA := -include include/tmpdir.h
+%/sys/futimens.o %/sys/utimensat.o: EXTRA := -include include/utimensat.h
 
 # As in FreeBSD's makefile of libm, but do not let the compiler make fma() of
 # x * y + z, which it does for the CPU of the PS5. That is not done on FreeBSD,

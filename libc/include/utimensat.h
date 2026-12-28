@@ -14,12 +14,10 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-#ifndef _TMPDIR_H_
-#define _TMPDIR_H_
+// Included before utimensat.c and futimens.c, see the makefile. The kernels do not
+// have these system calls, so use what those files have for old kernels.
 
-#include <stddef.h>
+#include "namespace.h"
+#include "libc_private.h"
 
-// Put the folder for temporary files in the given buffer.
-int __tmpdir(char *buf, size_t size) __attribute__((visibility("hidden")));
-
-#endif /* _TMPDIR_H_ */
+#define __getosreldate() 0

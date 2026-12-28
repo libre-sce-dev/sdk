@@ -258,6 +258,7 @@ FREEBSD_SOURCES += lib/libc/gen/rewinddir.c
 FREEBSD_SOURCES += lib/libc/gen/scandir.c
 FREEBSD_SOURCES += lib/libc/gen/seed48.c
 FREEBSD_SOURCES += lib/libc/gen/seekdir.c
+FREEBSD_SOURCES += lib/libc/gen/semctl.c
 FREEBSD_SOURCES += lib/libc/gen/sendmmsg.c
 FREEBSD_SOURCES += lib/libc/gen/setdomainname.c
 FREEBSD_SOURCES += lib/libc/gen/sethostname.c
@@ -273,6 +274,7 @@ FREEBSD_SOURCES += lib/libc/gen/srand48.c
 FREEBSD_SOURCES += lib/libc/gen/statvfs.c
 FREEBSD_SOURCES += lib/libc/gen/stringlist.c
 FREEBSD_SOURCES += lib/libc/gen/strtofflags.c
+FREEBSD_SOURCES += lib/libc/gen/syslog.c
 FREEBSD_SOURCES += lib/libc/gen/telldir.c
 FREEBSD_SOURCES += lib/libc/gen/termios.c
 FREEBSD_SOURCES += lib/libc/gen/time.c
@@ -539,6 +541,9 @@ FREEBSD_SOURCES += lib/libc/stdio/sscanf.c
 FREEBSD_SOURCES += lib/libc/stdio/stdio.c
 FREEBSD_SOURCES += lib/libc/stdio/swprintf.c
 FREEBSD_SOURCES += lib/libc/stdio/swscanf.c
+FREEBSD_SOURCES += lib/libc/stdio/tempnam.c
+FREEBSD_SOURCES += lib/libc/stdio/tmpfile.c
+FREEBSD_SOURCES += lib/libc/stdio/tmpnam.c
 FREEBSD_SOURCES += lib/libc/stdio/ungetc.c
 FREEBSD_SOURCES += lib/libc/stdio/ungetwc.c
 FREEBSD_SOURCES += lib/libc/stdio/vasprintf.c
@@ -715,6 +720,8 @@ FREEBSD_SOURCES += lib/libc/string/wmemmove.c
 FREEBSD_SOURCES += lib/libc/string/wmemset.c
 
 # sys
+FREEBSD_SOURCES += lib/libc/sys/futimens.c
+FREEBSD_SOURCES += lib/libc/sys/utimensat.c
 FREEBSD_SOURCES += sys/libkern/explicit_bzero.c
 
 # uuid
@@ -759,25 +766,19 @@ SCE_SOURCES += sce/pthread_cancel.c
 SCE_SOURCES += sce/pthread_get_name_np.c
 SCE_SOURCES += sce/readlinkat.c
 SCE_SOURCES += sce/recvfrom.c
-SCE_SOURCES += sce/semctl.c
 SCE_SOURCES += sce/shell_path.c
 SCE_SOURCES += sce/socket.c
 SCE_SOURCES += sce/socketpair.c
 SCE_SOURCES += sce/spawn.c
 SCE_SOURCES += sce/syscall.c
 SCE_SOURCES += sce/syscalls.c
-SCE_SOURCES += sce/syslog.c
 SCE_SOURCES += sce/sysctl.c
-SCE_SOURCES += sce/tempnam.c
 SCE_SOURCES += sce/thread_init.c
 SCE_SOURCES += sce/timezone.c
 SCE_SOURCES += sce/tmpdir.c
-SCE_SOURCES += sce/tmpfile.c
-SCE_SOURCES += sce/tmpnam.c
 SCE_SOURCES += sce/uname_sysctl.c
 SCE_SOURCES += sce/unicode.c
 SCE_SOURCES += sce/unloaded.c
-SCE_SOURCES += sce/utimensat.c
 
 ORBIS_SOURCES += orbis/kexec.c orbis/posix_openpt.c
 

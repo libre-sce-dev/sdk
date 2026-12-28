@@ -14,35 +14,16 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
+// Included before the files of stdio that make temporary files, see the makefile.
+// There is no /tmp, and an app has its own folder, see sce/tmpdir.c.
+
+#include <paths.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
-#include "tmpdir.h"
+#undef  _PATH_TMP
+#define _PATH_TMP __sce_tmpdir()
 
+#undef  P_tmpdir
+#define P_tmpdir __sce_tmpdir()
 
-char*
-tmpnam(char* s) {
-  static char buf[L_tmpnam > 100 ? L_tmpnam : 100];
-  char path[100];
-  int fd;
-
-  if(__tmpdir(path, sizeof(path) - 16)) {
-    return 0;
-  }
-  strcat(path, "/tmpfile_XXXXXX");
-
-  if((fd=mkstemp(path)) < 0) {
-    return 0;
-  }
-  close(fd);
-  unlink(path);
-
-  if(!s) {
-    s = buf;
-  }
-  strcpy(s, path);
-
-  return s;
-}
+const char* __sce_tmpdir(void);

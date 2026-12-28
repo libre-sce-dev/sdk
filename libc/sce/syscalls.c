@@ -222,6 +222,7 @@ SYSCALL(jail_remove               , 508);
 SYSCALL(closefrom                 , 509);
 SYSCALL(msgctl                    , 511);
 SYSCALL(shmctl                    , 512);
+SYSCALL(__semctl                  , 510);
 SYSCALL(lpathconf                 , 513);
 SYSCALL(cap_enter                 , 516);
 SYSCALL(cap_getmode               , 517);
