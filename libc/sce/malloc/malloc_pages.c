@@ -32,8 +32,8 @@ along with this program; see the file COPYING. If not, see
 //
 // Note that a child of fork() shares direct memory with its parent, rather than
 // getting a copy when either writes to it. The PS5 even crashes when such a child
-// exits, so there is no fork() there while direct memory is in use here. That does
-// not help programs that map direct memory by themselves; those must not fork().
+// exits, so there is no fork() there while direct memory is in use here. See
+// libc/sce/runtime/fork.c for direct memory that programs map by themselves.
 
 #define KEEP_FREE  ((size_t)128 << 20)
 #define CHUNK_SIZE ((size_t)2 << 20) // that of jemalloc

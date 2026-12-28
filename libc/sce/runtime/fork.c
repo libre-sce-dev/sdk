@@ -17,6 +17,11 @@ along with this program; see the file COPYING. If not, see
 #include <errno.h>
 #include <unistd.h>
 
+#include <sys/param.h>
+#include <sys/mman.h>
+#include <sys/sysctl.h>
+#include <sys/user.h>
+
 
 #define SYS_budget_set 571
 
@@ -34,6 +39,49 @@ void __sce_malloc_postfork(void);
 pid_t __thr_fork(void) __attribute__((weak));
 
 
+#ifdef __PROSPERO__
+
+// The PS5 crashes when a child process unmaps direct memory of its parent, which it
+// also does when it exits. So keep the child from getting any; if it uses that
+// memory, only the child crashes. sceKernelVirtualQuery() does not show all of it.
+static int
+keep_direct_memory(void) {
+  int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, getpid()};
+  struct kinfo_vmentry *kve;
+  size_t size, len;
+  char *buf, *pos;
+  int error;
+
+  if(sysctl(mib, nitems(mib), NULL, &size, NULL, 0)) {
+    return -1;
+  }
+
+  // malloc() is locked here. Other threads may map more meanwhile, so leave room.
+  size = len = size * 2;
+  buf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+  if(buf == MAP_FAILED) {
+    return -1;
+  }
+
+  error = sysctl(mib, nitems(mib), buf, &len, NULL, 0);
+  for(pos=buf; !error && pos<buf+len; pos+=kve->kve_structsize) {
+    kve = (struct kinfo_vmentry*)pos;
+    if(kve->kve_structsize <= 0) {
+      break;
+    }
+    if(kve->kve_type == KVME_TYPE_DEVICE) {
+      error = minherit((void*)kve->kve_start, kve->kve_end - kve->kve_start,
+                       INHERIT_NONE);
+    }
+  }
+  munmap(buf, size);
+
+  return error;
+}
+
+#endif
+
+
 // A child process must reset its budget before it can do much else.
 pid_t
 _Fork(void) {
@@ -42,6 +90,12 @@ _Fork(void) {
   if(__sce_malloc_prefork()) {
     return -1;
   }
+#ifdef __PROSPERO__
+  if(keep_direct_memory()) {
+    __sce_malloc_postfork();
+    return -1;
+  }
+#endif
   if(!(pid=__sys_fork())) {
     syscall(SYS_budget_set, 0);
   }
