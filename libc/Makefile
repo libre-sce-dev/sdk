@@ -17,64 +17,93 @@
 include ../Makefile.inc
 include sources.mk
 
-F := freebsd-11.4
-L := $(F)/lib/libc
+FREEBSD := freebsd-11.4
+LIBC    := $(FREEBSD)/lib/libc
 
 CFLAGS := -std=gnu99 -O2 -fPIC -fno-builtin -fno-short-wchar -nostdinc
 CFLAGS += -fno-visibility-from-dllstorageclass -fvisibility=default
 CFLAGS += -fno-strict-aliasing -ffunction-sections -fdata-sections
 CFLAGS += -isystem ../include/freebsd-11.4 -isystem ../include/freebsd-13.1
 CFLAGS += -idirafter $(shell $(CC) -print-resource-dir)/include
+CFLAGS += -MD -MP -Iinclude
 
-SCE_CFLAGS := $(CFLAGS) -Wall -Werror -Wno-pointer-sign -Iinclude
-SCE_CFLAGS += -I$(L)/include -I$(L)/locale -Isce
+SCE_CFLAGS := $(CFLAGS) -Wall -Werror -Wno-pointer-sign
+SCE_CFLAGS += -I$(LIBC)/include -I$(LIBC)/locale -Isce
 
 # FreeBSD's sources are kept close to the original, so silence their warnings
-FREEBSD_CFLAGS := $(CFLAGS) -w
-FREEBSD_CFLAGS += -include include/sce_private.h
-FREEBSD_CFLAGS += -Iinclude -I$(L)/include -I$(L)/amd64 -I$(L)/locale
-FREEBSD_CFLAGS += -I$(L)/stdtime -I$(L)/gen -I$(L)/resolv -I$(L)/net
-FREEBSD_CFLAGS += -I$(L)/stdio -I$(L)/string -I$(L)/regex
-FREEBSD_CFLAGS += -I$(F)/contrib/gdtoa -I$(F)/contrib/tzcode/stdtime
-FREEBSD_CFLAGS += -I$(F)/contrib/libc-vis -I$(F)/contrib/libc-pwcache
-FREEBSD_CFLAGS += -I$(F)/lib/libutil -I$(F)/contrib/jemalloc/include
+FREEBSD_CFLAGS := $(CFLAGS) -w -include include/sce_private.h
 FREEBSD_CFLAGS += -DNLS -DINET6 -DPOSIX_MISTAKE -D__DBINTERFACE_PRIVATE
 FREEBSD_CFLAGS += -DMALLOC_PRODUCTION
+FREEBSD_CFLAGS += -I$(LIBC)/include
+FREEBSD_CFLAGS += -I$(LIBC)/amd64
+FREEBSD_CFLAGS += -I$(LIBC)/locale
+FREEBSD_CFLAGS += -I$(LIBC)/stdtime
+FREEBSD_CFLAGS += -I$(LIBC)/stdio
+FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/gdtoa
+FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/tzcode/stdtime
+FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/libc-vis
+FREEBSD_CFLAGS += -I$(FREEBSD)/contrib/jemalloc/include
 
-ORBIS_CFLAGS    := -target x86_64-scei-ps4
-PROSPERO_CFLAGS := -target x86_64-sie-ps5
+LIBC_OBJS := $(addprefix $(FREEBSD)/,$(FREEBSD_SOURCES)) $(SCE_SOURCES)
+LIBC_OBJS := $(addsuffix .o,$(basename $(LIBC_OBJS)))
+LIBM_OBJS := $(addprefix $(FREEBSD)/,$(addsuffix .o,$(basename $(LIBM_SOURCES))))
 
-OBJS          := $(addsuffix .o,$(basename $(addprefix $(F)/,$(FREEBSD_SOURCES)) $(SCE_SOURCES)))
-ORBIS_OBJS    := $(addprefix obj/orbis/,$(OBJS) $(ORBIS_SOURCES:.c=.o))
-PROSPERO_OBJS := $(addprefix obj/prospero/,$(OBJS) $(PROSPERO_SOURCES:.c=.o))
+ORBIS_LIBC_OBJS := $(addprefix obj/orbis/,$(LIBC_OBJS) $(ORBIS_SOURCES:.c=.o))
+ORBIS_LIBM_OBJS := $(addprefix obj/orbis/,$(LIBM_OBJS))
 
-ORBIS_LIBM_OBJS    := $(addprefix obj/orbis/$(F)/,$(addsuffix .o,$(basename $(LIBM_SOURCES))))
-PROSPERO_LIBM_OBJS := $(addprefix obj/prospero/$(F)/,$(addsuffix .o,$(basename $(LIBM_SOURCES))))
+PROSPERO_LIBC_OBJS := $(addprefix obj/prospero/,$(LIBC_OBJS) $(PROSPERO_SOURCES:.c=.o))
+PROSPERO_LIBM_OBJS := $(addprefix obj/prospero/,$(LIBM_OBJS))
 
-LIBS := obj/orbis/libc.a obj/orbis/libm.a
-LIBS += obj/prospero/libc.a obj/prospero/libm.a
+ORBIS_LIBS    := obj/orbis/libc.a obj/orbis/libm.a
+PROSPERO_LIBS := obj/prospero/libc.a obj/prospero/libm.a
 
+# Part of libc.a
 EMPTY_LIBS := libdl.a libpthread.a libexecinfo.a
 
 # Clang links PS5 programs with this one, in place of which there is libc.a
 EMPTY_LIBS += libc_stub_weak.a
 
+
 .PHONY: all clean install
 
-all: $(LIBS) $(EMPTY_LIBS)
 
-obj/orbis/libc.a: $(ORBIS_OBJS)
-obj/prospero/libc.a: $(PROSPERO_OBJS)
+all: $(ORBIS_LIBS) $(PROSPERO_LIBS) $(EMPTY_LIBS)
+
+obj/orbis/libc.a: $(ORBIS_LIBC_OBJS)
 obj/orbis/libm.a: $(ORBIS_LIBM_OBJS)
+obj/prospero/libc.a: $(PROSPERO_LIBC_OBJS)
 obj/prospero/libm.a: $(PROSPERO_LIBM_OBJS)
 
-$(LIBS):
+$(ORBIS_LIBS) $(PROSPERO_LIBS):
 	rm -f $@
 	$(AR) -qcs $@ $^
 
-# Part of libc.a
 $(EMPTY_LIBS):
 	$(AR) -rcs $@
+
+obj/orbis/$(FREEBSD)/%.o: $(FREEBSD)/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-scei-ps4 -c $(FREEBSD_CFLAGS) $(EXTRA) -I$(<D) -o $@ $<
+
+obj/orbis/$(FREEBSD)/%.o: $(FREEBSD)/%.S Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-scei-ps4 -c $(FREEBSD_CFLAGS) -o $@ $<
+
+obj/orbis/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-scei-ps4 -c $(SCE_CFLAGS) -o $@ $<
+
+obj/prospero/$(FREEBSD)/%.o: $(FREEBSD)/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-sie-ps5 -c $(FREEBSD_CFLAGS) $(EXTRA) -I$(<D) -o $@ $<
+
+obj/prospero/$(FREEBSD)/%.o: $(FREEBSD)/%.S Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-sie-ps5 -c $(FREEBSD_CFLAGS) -o $@ $<
+
+obj/prospero/%.o: %.c Makefile
+	@mkdir -p $(@D)
+	$(CC) -target x86_64-sie-ps5 -c $(SCE_CFLAGS) -o $@ $<
 
 # Flags for single files, most of them in place of a change to the source.
 
@@ -115,41 +144,17 @@ $(EMPTY_LIBS):
 $(ORBIS_LIBM_OBJS) $(PROSPERO_LIBM_OBJS): EXTRA := \
 	-fbuiltin -fno-math-errno \
 	-ffp-exception-behavior=maytrap -ffp-contract=off \
-	-I$(F)/lib/msun/x86 -I$(F)/lib/msun/ld80 -I$(F)/lib/msun/amd64 \
-	-I$(F)/lib/msun/src
-
-$(ORBIS_OBJS) $(ORBIS_LIBM_OBJS): TARGET_CFLAGS := $(ORBIS_CFLAGS)
-$(PROSPERO_OBJS) $(PROSPERO_LIBM_OBJS): TARGET_CFLAGS := $(PROSPERO_CFLAGS)
-$(ORBIS_OBJS) $(PROSPERO_OBJS): Makefile
-$(ORBIS_LIBM_OBJS) $(PROSPERO_LIBM_OBJS): Makefile
-
-define RULES
-obj/$(1)/$(F)/%.o: $(F)/%.c
-	@mkdir -p $$(@D)
-	$$(CC) $$(TARGET_CFLAGS) $$(FREEBSD_CFLAGS) $$(EXTRA) -I$$(<D) -MD -MP -c -o $$@ $$<
-
-obj/$(1)/$(F)/%.o: $(F)/%.S
-	@mkdir -p $$(@D)
-	$$(CC) $$(TARGET_CFLAGS) $$(FREEBSD_CFLAGS) -MD -MP -c -o $$@ $$<
-
-obj/$(1)/%.o: %.c
-	@mkdir -p $$(@D)
-	$$(CC) $$(TARGET_CFLAGS) $$(SCE_CFLAGS) -MD -MP -c -o $$@ $$<
-endef
-
-$(eval $(call RULES,orbis))
-$(eval $(call RULES,prospero))
+	-I$(FREEBSD)/lib/msun/x86 -I$(FREEBSD)/lib/msun/ld80 -I$(FREEBSD)/lib/msun/amd64 \
+	-I$(FREEBSD)/lib/msun/src
 
 clean:
-	rm -rf obj *.a *.o
+	rm -rf obj *.a
 
 install: all
 	install -d $(DESTDIR)/orbis/lib
 	install -d $(DESTDIR)/prospero/lib
-	install -m 644 obj/orbis/libc.a obj/orbis/libm.a $(DESTDIR)/orbis/lib
-	install -m 644 obj/prospero/libc.a obj/prospero/libm.a $(DESTDIR)/prospero/lib
-	install -m 644 $(EMPTY_LIBS) $(DESTDIR)/orbis/lib
-	install -m 644 $(EMPTY_LIBS) $(DESTDIR)/prospero/lib
+	install -m 644 $(ORBIS_LIBS) $(EMPTY_LIBS) $(DESTDIR)/orbis/lib
+	install -m 644 $(PROSPERO_LIBS) $(EMPTY_LIBS) $(DESTDIR)/prospero/lib
 
--include $(ORBIS_OBJS:.o=.d) $(PROSPERO_OBJS:.o=.d)
--include $(ORBIS_LIBM_OBJS:.o=.d) $(PROSPERO_LIBM_OBJS:.o=.d)
+-include $(ORBIS_LIBC_OBJS:.o=.d) $(ORBIS_LIBM_OBJS:.o=.d)
+-include $(PROSPERO_LIBC_OBJS:.o=.d) $(PROSPERO_LIBM_OBJS:.o=.d)

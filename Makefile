@@ -24,7 +24,9 @@ SUBDIRS    := crt stubs include libc host
 $(TOPTARGETS): $(SUBDIRS)
 
 $(SUBDIRS):
-	$(MAKE) -j1 -C $@ $(MAKECMDGOALS)
+	for T in $(or $(MAKECMDGOALS),all); do \
+		$(MAKE) -C $@ $$T || exit 1; \
+	done
 
 install:
 	cp -r samples $(DESTDIR)/
