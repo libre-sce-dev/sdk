@@ -795,7 +795,6 @@ SCE_SOURCES += sce/malloc/malloc_conf.c
 SCE_SOURCES += sce/malloc/malloc_pages.c
 
 # start and exit of a program, threads, processes and loaded modules
-SCE_SOURCES += sce/runtime/backtrace.c
 SCE_SOURCES += sce/runtime/cxa_thread_atexit.c
 SCE_SOURCES += sce/runtime/dlfcn.c
 SCE_SOURCES += sce/runtime/fork.c

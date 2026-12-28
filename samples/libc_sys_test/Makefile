@@ -24,7 +24,7 @@ ifndef LIBRE_SCE_SDK
     $(error LIBRE_SCE_SDK is undefined)
 endif
 
-CFLAGS := -Wall -Werror
+CFLAGS := -Wall -Werror -lexecinfo
 
 all: libc_sys_test-ps4.self libc_sys_test_static-ps4.self
 all: libc_sys_test-ps5.self libc_sys_test_static-ps5.self

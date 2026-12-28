@@ -22,6 +22,7 @@ too: its rules for issues and pull requests apply to work done with AI tools.
 | `include/` | FreeBSD headers |
 | `libc/` | `libc.a`, for all programs |
 | `libm/` | `libm.a`, for all programs |
+| `libexecinfo/` | `libexecinfo.a` with `backtrace()`, for programs linked with `-lexecinfo` |
 | `libkernel/` | `libkernel.a` with libthr, for static programs only |
 | `stubs/` | Stubs to link with the libraries of the consoles, made by `genstub.py` |
 | `host/` | Compiler wrappers, linker scripts, and tools to package and deploy |

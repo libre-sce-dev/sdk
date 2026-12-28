@@ -52,7 +52,7 @@ ORBIS_OBJS    := $(addprefix obj/orbis/,$(LIBC_OBJS) $(ORBIS_SOURCES:.c=.o))
 PROSPERO_OBJS := $(addprefix obj/prospero/,$(LIBC_OBJS) $(PROSPERO_SOURCES:.c=.o))
 
 # Part of libc.a
-EMPTY_LIBS := libdl.a libpthread.a libexecinfo.a
+EMPTY_LIBS := libdl.a libpthread.a
 
 # Clang links PS5 programs with this one, in place of which there is libc.a
 EMPTY_LIBS += libc_stub_weak.a
