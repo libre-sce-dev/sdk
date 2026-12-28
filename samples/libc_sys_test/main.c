@@ -47,9 +47,11 @@ along with this program; see the file COPYING. If not, see
 #include <unistd.h>
 
 #include <arpa/inet.h>
+#include <arpa/nameser.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <resolv.h>
 #include <sys/event.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -636,6 +638,75 @@ test_dns_threads(void) {
 
 
 static int
+test_services(void) {
+  struct protoent *pe;
+  struct servent *se;
+  int count = 0;
+
+  CHECK((se=getservbyname("https", "tcp")));
+  CHECK(se->s_port == htons(443));
+  CHECK((se=getservbyport(htons(53), "udp")));
+  CHECK(!strcmp(se->s_name, "domain"));
+  CHECK(!strcmp(se->s_proto, "udp"));
+  CHECK((se=getservbyname("http", 0)));
+  CHECK(!strcmp(se->s_proto, "tcp"));
+  CHECK(!getservbyname("does-not-exist", 0));
+  setservent(0);
+  while((se=getservent())) {
+    count++;
+  }
+  endservent();
+  print("%d services, ", count);
+  CHECK(count);
+
+  CHECK((pe=getprotobyname("udp")));
+  CHECK(pe->p_proto == IPPROTO_UDP);
+  CHECK((pe=getprotobyname("TCP")));
+  CHECK(pe->p_proto == IPPROTO_TCP);
+  CHECK((pe=getprotobynumber(IPPROTO_ICMP)));
+  CHECK(!strcmp(pe->p_name, "icmp"));
+  CHECK(!getprotobyname("does-not-exist"));
+  count = 0;
+  setprotoent(0);
+  while((pe=getprotoent())) {
+    count++;
+  }
+  endprotoent();
+  print("%d protocols, ", count);
+  CHECK(count);
+
+  return 0;
+}
+
+
+static int
+test_res_query(void) {
+  unsigned char answer[4096];
+  unsigned char query[512];
+  ns_msg msg;
+  ns_rr rr;
+  int len;
+
+  CHECK(!res_init());
+  CHECK((len=res_query(dns_host, ns_c_in, ns_t_a, answer,
+                       sizeof(answer))) > 0);
+  CHECK(!ns_initparse(answer, len, &msg));
+  CHECK(ns_msg_count(msg, ns_s_an) > 0);
+  CHECK(!ns_parserr(&msg, ns_s_an, 0, &rr));
+  CHECK(res_search(dns_host, ns_c_in, ns_t_ns, answer, sizeof(answer)) > 0);
+
+  CHECK((len=res_mkquery(ns_o_query, dns_host, ns_c_in, ns_t_a, 0, 0, 0, query,
+                         sizeof(query))) > 0);
+  CHECK(res_send(query, len, answer, sizeof(answer)) > 0);
+  CHECK(res_query("does-not-exist.invalid", ns_c_in, ns_t_a, answer,
+                  sizeof(answer)) == -1);
+  CHECK(h_errno == HOST_NOT_FOUND);
+
+  return 0;
+}
+
+
+static int
 test_dns(void) {
   struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
   struct addrinfo *res;
@@ -1065,6 +1136,77 @@ sleeping_thread(void *arg) {
 static int
 c11_thread(void *arg) {
   return 42;
+}
+
+
+static void
+on_sleep_signal(int sig) {
+}
+
+
+static int
+test_clock_nanosleep(void) {
+  struct itimerval timer = {.it_value = {.tv_usec = 50000}};
+  struct sigaction sa = {.sa_handler = on_sleep_signal};
+  struct sigaction old;
+  struct timespec left = {0};
+  struct timespec ts = {.tv_nsec = 100000000};
+  long start = now_ms();
+  int err;
+
+  CHECK(!clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, 0));
+  CHECK(now_ms() - start >= 100);
+
+  // until a given time, which can also be in the past
+  start = now_ms();
+  CHECK(!clock_gettime(CLOCK_REALTIME, &ts));
+  CHECK(!clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &ts, 0));
+  CHECK(now_ms() - start < 50);
+  ts.tv_nsec += 100000000;
+  if(ts.tv_nsec >= 1000000000) {
+    ts.tv_sec++;
+    ts.tv_nsec -= 1000000000;
+  }
+  CHECK(!clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &ts, 0));
+  CHECK(now_ms() - start >= 90);
+
+  ts.tv_nsec = -1;
+  CHECK(clock_nanosleep(CLOCK_REALTIME, 0, &ts, 0) == EINVAL);
+  ts.tv_nsec = 0;
+  CHECK(clock_nanosleep(1000, 0, &ts, 0) == EINVAL);
+
+  // a signal ends the sleep
+  ts.tv_sec = 2;
+  CHECK(!sigaction(SIGALRM, &sa, &old));
+  CHECK(!setitimer(ITIMER_REAL, &timer, 0));
+  err = clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, &left);
+  CHECK(!sigaction(SIGALRM, &old, 0));
+  CHECK(err == EINTR);
+  CHECK(left.tv_sec == 1);
+
+  return 0;
+}
+
+
+static int
+test_dup3(void) {
+  int fds[2];
+  int fd;
+
+  CHECK(!pipe(fds));
+  CHECK((fd=dup(fds[1])) >= 0);
+  CHECK(dup3(fds[1], fd, O_CLOEXEC) == fd);
+  CHECK(fcntl(fd, F_GETFD) == FD_CLOEXEC);
+  CHECK(dup3(fds[1], fd, 0) == fd);
+  CHECK(!fcntl(fd, F_GETFD));
+  CHECK(write(fd, "x", 1) == 1);
+  CHECK(dup3(fd, fd, 0) == -1 && errno == EINVAL);
+  CHECK(dup3(fds[1], fd, O_APPEND) == -1 && errno == EINVAL);
+  CHECK(!close(fd));
+  CHECK(!close(fds[0]));
+  CHECK(!close(fds[1]));
+
+  return 0;
 }
 
 
@@ -1554,12 +1696,15 @@ main(int argc, char **argv) {
   run("ppoll", test_ppoll);
   run("getaddrinfo", test_getaddrinfo);
   run("IPv6 names", test_ipv6_names);
+  run("services and protocols", test_services);
   run("DNS", test_dns);
   run("order of addresses", test_dns_order);
   run("DNS in threads", test_dns_threads);
+  run("res_query", test_res_query);
   run("HTTP", test_http);
 
   run("file calls", test_file_calls);
+  run("dup3", test_dup3);
   run("links", test_links);
   run("many files", test_many_files);
   run("temporary files", test_temporary_files);
@@ -1571,6 +1716,7 @@ main(int argc, char **argv) {
   run("System V semaphore", test_sysv_semaphore);
   run("system info", test_system_info);
   run("sleep", test_sleep);
+  run("clock_nanosleep", test_clock_nanosleep);
   run("threads", test_threads);
   run("thread names", test_thread_names);
   run("backtrace", test_backtrace);

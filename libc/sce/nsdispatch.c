@@ -52,3 +52,6 @@ _nsdispatch(void *ret, const ns_dtab tab[], const char *database,
 
   return res;
 }
+
+
+__weak_reference(_nsdispatch, nsdispatch);

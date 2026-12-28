@@ -14,14 +14,15 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-// Included before the files that look up hosts, see the makefile.
+// Included before the files that read hosts, services or protocols from /etc, see
+// the makefile.
 
 #include <stdio.h>
 #include <syslog.h>
 
-// See sce/hosts.c.
-#define fopen __sce_fopen_hosts
-FILE* __sce_fopen_hosts(const char *path, const char *mode);
+// See sce/etc.c.
+#define fopen __sce_fopen_etc
+FILE* __sce_fopen_etc(const char *path, const char *mode);
 
 // Only used for odd answers of a server, and needs res_debug.c, which is left out.
 #define syslog(...)

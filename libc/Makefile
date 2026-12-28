@@ -140,10 +140,10 @@ obj/prospero/%.o: %.c Makefile
 %/resolv/res_init.o: EXTRA := -include include/res_init.h
 # See sce/nameservers.c.
 %/resolv/res_state.o: EXTRA := -Dstat=__sce_stat_resconf
-%/net/getaddrinfo.o %/net/gethostbydns.o %/net/gethostbyht.o: \
-	EXTRA := -include include/hosts.h
+%/net/getaddrinfo.o %/net/gethostbydns.o %/net/gethostbyht.o \
+%/net/getprotoent.o %/net/getservent.o: EXTRA := -include include/etc.h
 %/gen/posix_spawn.o: EXTRA := -include include/posix_spawn.h
-%/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
+%/gen/dup3.o %/stdio/freopen.o: EXTRA := -D_fcntl=__sce_fcntl
 %/stdio/tempnam.o %/stdio/tmpfile.o %/stdio/tmpnam.o: \
 	EXTRA := -include include/tmpdir.h
 %/sys/futimens.o %/sys/utimensat.o: EXTRA := -include include/utimensat.h
