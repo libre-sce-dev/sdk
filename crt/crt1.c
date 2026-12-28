@@ -111,7 +111,7 @@ extern unsigned int sceUserMainThreadStackSize;
 
 
 /**
- * Parameters used by the kernel used when starting a new process.
+ * Parameters used by the kernel when starting a new process.
  **/
 __attribute__((used, section(".sce_process_param"), aligned(8)))
 static process_param_t process_param = {
@@ -148,6 +148,7 @@ extern int atexit(void (*fn)(void));
 extern void exit(int status);
 extern int setvbuf(void *fp, char *buf, int mode, unsigned long size);
 extern void *__stderrp;
+
 
 /**
  * Dependencies provided by the homebrew.

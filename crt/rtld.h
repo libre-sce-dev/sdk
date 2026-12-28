@@ -54,8 +54,8 @@ __attribute__((weak))
 extern const char* sceKernelGetFsSandboxRandomWord(void);
 __attribute__((weak))
 extern int sceKernelLoadStartModule(const char* path, unsigned int argc,
-				    const char* argv, unsigned int flags,
-				    void* opts, int* res);
+                                    const char* argv, unsigned int flags,
+                                    void* opts, int* res);
 
 
 /**
@@ -255,7 +255,7 @@ rtld_sprx_path(const char *name, char *path, unsigned long size) {
   if(!access(path, R_OK)) {
     return 0;
   }
-    
+
   snprintf(path, size, "/system/common/lib/%s", name);
   if(!access(path, R_OK)) {
     return 0;
@@ -392,16 +392,16 @@ rtld_init(void) {
   for(int pass=0; pass<2; pass++) {
     for(int i=0; _DYNAMIC[i].d_tag!=DT_NULL; i++) {
       if(_DYNAMIC[i].d_tag != DT_NEEDED) {
-	continue;
+        continue;
       }
 
       filename = strtab + _DYNAMIC[i].d_un.d_val;
       if((rtld_sysmodule_id(filename) != 0) != (pass == 0)) {
-	continue;
+        continue;
       }
 
       if(rtld_init_needed(filename)) {
-	return -1;
+        return -1;
       }
     }
   }

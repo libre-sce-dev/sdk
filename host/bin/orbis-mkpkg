@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-except ImportError:  # pragma: no cover - exercised by --pure-python
+except ImportError:  # pragma: no cover
     Cipher = None
 
 

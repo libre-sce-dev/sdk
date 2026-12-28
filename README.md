@@ -36,7 +36,7 @@ Issues and PRs that do not meet these guidelines will be closed without further
 explanation.
 
 ## License
-Unless otherwhise explicitly stated inside a file, all files are licensed under
+Unless otherwise explicitly stated inside a file, all files are licensed under
 the GPLv3+.
 
 [issues]: https://github.com/libre-sce-dev/sdk/issues/new

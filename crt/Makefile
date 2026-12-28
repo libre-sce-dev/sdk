@@ -29,7 +29,7 @@ PROSPERO_OBJS  := crt1-prospero.o crtbeginS-prospero.o
 .PHONY: all clean install
 
 
-all: $(ORBIS_OBJS) $(PROSPERO_OBJS) 
+all: $(ORBIS_OBJS) $(PROSPERO_OBJS)
 
 crt1-orbis.o: crt1.c rtld.h
 	$(CC) -target x86_64-scei-ps4 -c $(CFLAGS) -o $@ $<

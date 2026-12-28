@@ -42,7 +42,7 @@ ppoll(struct pollfd fds[], nfds_t nfds,
     } else {
       // round up, so that poll() waits at least as long as asked
       timeout_ms = timeout->tv_sec * 1000 +
-	(timeout->tv_nsec + 999999) / 1000000;
+        (timeout->tv_nsec + 999999) / 1000000;
     }
   }
 

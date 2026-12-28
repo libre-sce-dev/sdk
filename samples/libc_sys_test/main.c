@@ -537,7 +537,6 @@ test_getaddrinfo(void) {
 }
 
 
-// Needs a connection to the internet.
 static int
 test_ipv6_names(void) {
   struct addrinfo hints = {.ai_family = AF_INET6, .ai_socktype = SOCK_STREAM};
@@ -706,6 +705,7 @@ test_res_query(void) {
 }
 
 
+// Needs a connection to the internet.
 static int
 test_dns(void) {
   struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};

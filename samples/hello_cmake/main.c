@@ -18,7 +18,8 @@ along with this program; see the file COPYING. If not, see
 #include <unistd.h>
 
 
-int main() {
+int
+main(void) {
   printf("cmake, pid %d says hello!\n", getpid());
   return 0;
 }

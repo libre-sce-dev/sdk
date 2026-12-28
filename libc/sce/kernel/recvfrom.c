@@ -19,13 +19,13 @@ along with this program; see the file COPYING. If not, see
 
 
 ssize_t __sys_recvfrom(int, void *, size_t, int, struct sockaddr *,
-		       socklen_t *);
+                       socklen_t *);
 
 
 // The kernel may leave out the sender when peeking with an empty buffer, so peek at one byte.
 ssize_t
 recvfrom(int fd, void *buf, size_t len, int flags,
-	 struct sockaddr * __restrict from, socklen_t * __restrict fromlen) {
+         struct sockaddr * __restrict from, socklen_t * __restrict fromlen) {
   char c;
   ssize_t r;
 

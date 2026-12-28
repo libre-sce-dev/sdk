@@ -275,7 +275,7 @@ dladdr(const void* paddr, Dl_info* info) {
 // The unwinder only needs to know where the code is, and the table for it.
 static int
 static_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
-		    void* data) {
+                    void* data) {
   Elf_Phdr phdr[2] = {
     {
       .p_type = PT_LOAD,
@@ -301,7 +301,7 @@ static_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
 
 int
 dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
-		void* data) {
+                void* data) {
   Elf_Phdr phdr[MAX_SEGMENTS + 1];
   int handles[MAX_MODULES];
   struct dl_phdr_info info;

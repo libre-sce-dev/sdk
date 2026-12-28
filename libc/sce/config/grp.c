@@ -34,7 +34,7 @@ getgrgid(gid_t gid) {
 
 int
 getgrnam_r(const char *name, struct group *grp, char* buf, size_t buflen,
-	   struct group **result) {
+           struct group **result) {
   *result = 0;
   return 0;
 }
@@ -42,7 +42,7 @@ getgrnam_r(const char *name, struct group *grp, char* buf, size_t buflen,
 
 int
 getgrgid_r(gid_t gid, struct group *grp, char *buf, size_t buflen,
-	   struct group **result) {
+           struct group **result) {
   *result = 0;
   return 0;
 }
