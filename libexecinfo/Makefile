@@ -16,14 +16,26 @@
 
 include ../Makefile.inc
 
-# FreeBSD's own version needs libelf, and the unwinder of C++.
+# On FreeBSD, unwind.c is used instead of builtin.c, but it needs the unwinder of
+# C++. symtab.c, for the names of functions, needs libelf.
+
+FREEBSD := freebsd-11.4
 
 CFLAGS := -std=gnu99 -O2 -fPIC -fno-builtin -fno-short-wchar -nostdinc
 CFLAGS += -fno-visibility-from-dllstorageclass -fvisibility=default
 CFLAGS += -fno-strict-aliasing -ffunction-sections -fdata-sections
 CFLAGS += -isystem ../include/freebsd-11.4
 CFLAGS += -idirafter $(shell $(CC) -print-resource-dir)/include
-CFLAGS += -Wall -Werror -MD -MP
+CFLAGS += -MD -MP
+
+# FreeBSD's sources are kept close to the original, so silence their warnings
+CFLAGS += -w
+
+SOURCES := $(shell find $(FREEBSD) -name '*.c')
+OBJS    := $(SOURCES:.c=.o)
+
+ORBIS_OBJS    := $(addprefix obj/orbis/,$(OBJS))
+PROSPERO_OBJS := $(addprefix obj/prospero/,$(OBJS))
 
 
 .PHONY: all clean install
@@ -31,8 +43,8 @@ CFLAGS += -Wall -Werror -MD -MP
 
 all: obj/orbis/libexecinfo.a obj/prospero/libexecinfo.a
 
-obj/orbis/libexecinfo.a: obj/orbis/sce/backtrace.o
-obj/prospero/libexecinfo.a: obj/prospero/sce/backtrace.o
+obj/orbis/libexecinfo.a: $(ORBIS_OBJS)
+obj/prospero/libexecinfo.a: $(PROSPERO_OBJS)
 
 obj/orbis/libexecinfo.a obj/prospero/libexecinfo.a:
 	rm -f $@
@@ -55,4 +67,4 @@ install: all
 	install -m 644 obj/orbis/libexecinfo.a $(DESTDIR)/orbis/lib
 	install -m 644 obj/prospero/libexecinfo.a $(DESTDIR)/prospero/lib
 
--include obj/orbis/sce/backtrace.d obj/prospero/sce/backtrace.d
+-include $(ORBIS_OBJS:.o=.d) $(PROSPERO_OBJS:.o=.d)

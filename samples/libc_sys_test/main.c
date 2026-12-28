@@ -1336,13 +1336,33 @@ test_sleep(void) {
 static int __attribute__((noinline))
 test_backtrace(void) {
   void *frames[20];
+  char expected[64];
+  char buf[64] = "";
   char **symbols;
+  int fds[2];
   size_t n;
 
   CHECK((n=backtrace(frames, 20)) > 0);
   CHECK((symbols=backtrace_symbols(frames, n)));
   print("%d frames, %s, ", (int)n, symbols[0]);
   free(symbols);
+
+  // the first address is in this function
+  CHECK(frames[0] > (void*)test_backtrace);
+  CHECK((char*)frames[0] < (char*)test_backtrace + 1000);
+
+  CHECK((symbols=backtrace_symbols_fmt(frames, n, "address %a")));
+  snprintf(expected, sizeof(expected), "address %p", frames[n - 1]);
+  CHECK(!strcmp(symbols[n - 1], expected));
+  free(symbols);
+
+  CHECK(!pipe(fds));
+  CHECK(!backtrace_symbols_fd_fmt(frames, 1, fds[1], "%a"));
+  CHECK(!close(fds[1]));
+  CHECK(read(fds[0], buf, sizeof(buf) - 1) > 0);
+  CHECK(!close(fds[0]));
+  snprintf(expected, sizeof(expected), "%p\n", frames[0]);
+  CHECK(!strcmp(buf, expected));
 
   return 0;
 }
