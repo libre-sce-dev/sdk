@@ -18,14 +18,14 @@ along with this program; see the file COPYING. If not, see
 #include <stdarg.h>
 #include <unistd.h>
 
-#define F_DUP2FD_CLOEXEC 18
+#include "libc_private.h"
 
 
 int _dup2(int, int);
 int _fcntl(int, int, ...);
 
 
-// The consoles reject F_DUP2FD_CLOEXEC, which freopen() uses.
+// The consoles reject F_DUPFD_CLOEXEC, and F_DUP2FD_CLOEXEC does something else.
 int
 __sce_fcntl(int fd, int cmd, ...) {
   va_list ap;
@@ -35,12 +35,46 @@ __sce_fcntl(int fd, int cmd, ...) {
   arg = va_arg(ap, long);
   va_end(ap);
 
-  if(cmd != F_DUP2FD_CLOEXEC) {
+  switch(cmd) {
+  case F_DUPFD_CLOEXEC:
+    fd = _fcntl(fd, F_DUPFD, arg);
+    break;
+
+  case F_DUP2FD_CLOEXEC:
+    fd = _dup2(fd, arg);
+    break;
+
+  default:
     return _fcntl(fd, cmd, arg);
   }
-  if((fd=_dup2(fd, arg)) >= 0) {
+
+  if(fd >= 0) {
     _fcntl(fd, F_SETFD, FD_CLOEXEC);
   }
 
   return fd;
+}
+
+
+// A program may have a fcntl() of its own, which freopen() is not to use.
+int
+fcntl(int fd, int cmd, ...) {
+  va_list ap;
+  long arg;
+  int ret;
+
+  va_start(ap, cmd);
+  arg = va_arg(ap, long);
+  va_end(ap);
+
+  if(cmd != F_SETLKW) {
+    return __sce_fcntl(fd, cmd, arg);
+  }
+
+  // the only command that waits, see sce/runtime/pthread_cancel.c
+  _pthread_cancel_enter(1);
+  ret = _fcntl(fd, cmd, arg);
+  _pthread_cancel_leave(ret == -1);
+
+  return ret;
 }

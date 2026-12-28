@@ -73,8 +73,5 @@ const char *__shell_path(void);
 #define _pthread_self                  pthread_self
 #define _pthread_setspecific           pthread_setspecific
 
-// The header leaves it out, as the consoles reject it. See sce/kernel/fcntl.c.
-#define F_DUP2FD_CLOEXEC 18
-
 #endif /* __ASSEMBLER__ */
 #endif /* _SCE_PRIVATE_H_ */

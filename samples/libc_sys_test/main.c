@@ -1189,6 +1189,44 @@ test_clock_nanosleep(void) {
 
 
 static int
+test_fcntl(void) {
+  struct flock lock = {.l_type=F_WRLCK, .l_whence=SEEK_SET};
+  char path[L_tmpnam];
+  int copy;
+  int fd;
+
+  CHECK(tmpnam(path));
+  CHECK((fd=open(path, O_CREAT | O_EXCL | O_RDWR, 0600)) >= 0);
+  CHECK(!fcntl(fd, F_GETFD));
+
+  CHECK((copy=fcntl(fd, F_DUPFD, 40)) >= 40);
+  CHECK(!fcntl(copy, F_GETFD));
+  CHECK(fcntl(fd, F_DUP2FD_CLOEXEC, copy) == copy);
+  CHECK(fcntl(copy, F_GETFD) == FD_CLOEXEC);
+  CHECK(write(copy, "x", 1) == 1);
+  CHECK(!close(copy));
+
+  CHECK((copy=fcntl(fd, F_DUPFD_CLOEXEC, 40)) >= 40);
+  CHECK(fcntl(copy, F_GETFD) == FD_CLOEXEC);
+  CHECK(write(copy, "x", 1) == 1);
+  CHECK(!close(copy));
+  CHECK(fcntl(copy, F_DUPFD_CLOEXEC, 0) == -1 && errno == EBADF);
+  CHECK(lseek(fd, 0, SEEK_END) == 2);
+
+  CHECK(!fcntl(fd, F_SETFL, O_NONBLOCK));
+  CHECK(fcntl(fd, F_GETFL) & O_NONBLOCK);
+  CHECK(!fcntl(fd, F_SETLKW, &lock));
+  lock.l_type = F_UNLCK;
+  CHECK(!fcntl(fd, F_SETLKW, &lock));
+
+  CHECK(!close(fd));
+  CHECK(!unlink(path));
+
+  return 0;
+}
+
+
+static int
 test_dup3(void) {
   int fds[2];
   int fd;
@@ -1733,6 +1771,7 @@ main(int argc, char **argv) {
   run("HTTP", test_http);
 
   run("file calls", test_file_calls);
+  run("fcntl", test_fcntl);
   run("dup3", test_dup3);
   run("links", test_links);
   run("many files", test_many_files);
