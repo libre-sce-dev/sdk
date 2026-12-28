@@ -1493,6 +1493,26 @@ test_processes(void) {
 }
 
 
+// A script started without arguments, not even its own name. There is no shell to
+// run it.
+static int
+test_exec_script(void) {
+  char *argv[] = {0};
+  char path[600];
+  FILE *f;
+
+  snprintf(path, sizeof(path), "%s/script", dir);
+  CHECK((f=fopen(path, "w")));
+  CHECK(fputs("exit 0\n", f) >= 0);
+  CHECK(!fclose(f));
+  CHECK(!chmod(path, 0755));
+  CHECK(execvP("script", dir, argv) == -1 && errno == ENOENT);
+  CHECK(!unlink(path));
+
+  return 0;
+}
+
+
 // There is no other program to start, so these are about the errors.
 static int
 test_spawn(void) {
@@ -1820,6 +1840,7 @@ main(int argc, char **argv) {
   run("temporary files", test_temporary_files);
   run("file times", test_file_times);
   run("mmap", test_mmap);
+  run("exec of a script", test_exec_script);
   rmdir(dir);
 
   run("syslog", test_syslog);
