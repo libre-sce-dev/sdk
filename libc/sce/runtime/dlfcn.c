@@ -19,6 +19,7 @@ along with this program; see the file COPYING. If not, see
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -75,6 +76,13 @@ typedef struct dynlib_info_ex {
   uint32_t segment_count;
   uint32_t ref_count;
 } dynlib_info_ex_t;
+
+
+// From the linker script. A static program does not have the first one.
+extern const char _DYNAMIC[] __attribute__((weak, visibility("hidden")));
+extern const char __image_base[] __attribute__((visibility("hidden")));
+extern const char __eh_frame_hdr_start[] __attribute__((visibility("hidden")));
+extern const char __eh_frame_hdr_end[] __attribute__((visibility("hidden")));
 
 
 static _Thread_local char g_error[512];
@@ -263,6 +271,34 @@ dladdr(const void* paddr, Dl_info* info) {
 }
 
 
+// The kernel does not list a static program, whose headers are not in memory either.
+// The unwinder only needs to know where the code is, and the table for it.
+static int
+static_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
+		    void* data) {
+  Elf_Phdr phdr[2] = {
+    {
+      .p_type = PT_LOAD,
+      .p_flags = PF_R | PF_X,
+      .p_vaddr = (uintptr_t)__image_base,
+      .p_memsz = __eh_frame_hdr_start - __image_base,
+    }, {
+      .p_type = PT_GNU_EH_FRAME,
+      .p_flags = PF_R,
+      .p_vaddr = (uintptr_t)__eh_frame_hdr_start,
+      .p_memsz = __eh_frame_hdr_end - __eh_frame_hdr_start,
+    }
+  };
+  struct dl_phdr_info info = {
+    .dlpi_name = getprogname(),
+    .dlpi_phdr = phdr,
+    .dlpi_phnum = 2,
+  };
+
+  return callback(&info, sizeof(info), data);
+}
+
+
 int
 dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
 		void* data) {
@@ -274,6 +310,10 @@ dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, void*),
   Elf_Phdr *ph;
   int count;
   int ret;
+
+  if(!_DYNAMIC) {
+    return static_iterate_phdr(callback, data);
+  }
 
   count = module_list(handles);
 
