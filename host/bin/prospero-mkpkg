@@ -1211,7 +1211,10 @@ def naps_layout(plan, blocks, image_len):
         keys.append(at >> 16)
 
     for b in blocks:
-        if b.stored_at != cursor or len(recs) % 16 == 0:
+        # Every 16th record is an anchor. The sentinel is not one, so if it would get
+        # such a place, move it on with one more anchor before the last block.
+        if (b.stored_at != cursor or len(recs) % 16 == 0
+                or b is blocks[-1] and len(recs) % 16 == 14):
             push_anchor(b.stored_at)
         block_index.append((b.logical, len(recs)))
         last_block = len(recs)
