@@ -75,9 +75,9 @@ extern int strcmp(const char *s1, const char *s2);
 
 
 /**
- * Dependencies provided by libSceSysmodule.sprx
+ * Dependencies provided by libSceSysmodule.sprx. Not weak, or it would stay
+ * unresolved when a program is loaded; static.script defines it instead.
  **/
-__attribute__((weak))
 extern int sceSysmoduleLoadModuleInternal(unsigned int id);
 
 

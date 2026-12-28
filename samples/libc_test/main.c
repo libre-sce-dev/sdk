@@ -46,6 +46,7 @@ extern void *__dso_handle;
 
 // A static program does not have this one.
 extern const char _DYNAMIC[] __attribute__((weak, visibility("hidden")));
+extern int sceSysmoduleLoadModuleInternal(unsigned int id) __attribute__((weak));
 
 // The second one needs more alignment than the first, which it also asks of the
 // memory with the initial values.
@@ -502,6 +503,10 @@ test_modules(void) {
     print("no libraries in a static program, ");
     return 0;
   }
+
+  // the startup code loads system modules with this one
+  CHECK(sceSysmoduleLoadModuleInternal);
+
   CHECK(!dlopen("does_not_exist.sprx", RTLD_LAZY));
   CHECK(dlerror());
   CHECK((handle=dlopen("libSceRandom.sprx", RTLD_LAZY)));

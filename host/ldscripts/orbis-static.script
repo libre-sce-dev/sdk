@@ -15,6 +15,9 @@ PHDRS {
 /* Called by crt1.o, in libkernel.a */
 EXTERN(_init_tls)
 
+/* Never called in static programs, but crt1.o refers to it */
+PROVIDE_HIDDEN(sceSysmoduleLoadModuleInternal = 0);
+
 SECTIONS {
     . = CONSTANT(MAXPAGESIZE);
     .text : ALIGN(CONSTANT(MAXPAGESIZE)) {
