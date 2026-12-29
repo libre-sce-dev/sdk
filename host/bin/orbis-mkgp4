@@ -169,6 +169,10 @@ def main():
         content_id=args.content_id,
         dirs="\n    ".join(dirs),
         files="\n    ".join(files))
+    if args.output == "/dev/stdout":  # opening it would empty the file it goes to
+        print(text)
+        return
+
     try:
         with open(args.output, "w", encoding="utf-8") as output:
             output.write(text + "\n")
