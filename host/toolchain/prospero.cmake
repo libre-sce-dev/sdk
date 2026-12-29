@@ -61,6 +61,7 @@ set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
 
 set(DEPLOY ${LIBRE_SCE_SDK}/bin/prospero-deploy CACHE PATH "")
 set(ELF2SELF ${LIBRE_SCE_SDK}/bin/prospero-elf2self CACHE PATH "")
+set(MKPARAM ${LIBRE_SCE_SDK}/bin/prospero-mkparam CACHE PATH "")
 set(MKGP5 ${LIBRE_SCE_SDK}/bin/prospero-mkgp5 CACHE PATH "")
 set(MKPKG ${LIBRE_SCE_SDK}/bin/prospero-mkpkg CACHE PATH "")
 
@@ -116,25 +117,20 @@ function(prospero_add_pkg target)
     COMMAND ${ELF2SELF} $<TARGET_FILE:${target}> ${app0}/eboot.bin
     DEPENDS ${target} VERBATIM)
 
-  string(REPLACE "\\" "\\\\" title "${ARG_TITLE}")
-  string(REPLACE "\"" "\\\"" title "${title}")
-  file(GENERATE OUTPUT ${app0}/sce_sys/param.json CONTENT "{
-  \"applicationCategoryType\": ${ARG_CATEGORY},
-  \"applicationDrmType\": \"standard\",
-  \"contentId\": \"${ARG_CONTENT_ID}\",
-  \"contentVersion\": \"${ARG_VERSION}\",
-  \"downloadDataSize\": ${ARG_DOWNLOAD_DATA_SIZE},
-  \"localizedParameters\": {
-    \"defaultLanguage\": \"en-US\",
-    \"en-US\": {
-      \"titleName\": \"${title}\"
-    }
-  },
-  \"masterVersion\": \"${ARG_MASTER_VERSION}\",
-  \"requiredSystemSoftwareVersion\": \"${ARG_SYSTEM_VER}\",
-  \"titleId\": \"${ARG_TITLE_ID}\"
-}
-")
+  add_custom_command(OUTPUT ${app0}/sce_sys/param.json
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${app0}/sce_sys
+    COMMAND ${MKPARAM} -i applicationCategoryType=${ARG_CATEGORY}
+                       -s applicationDrmType=standard
+                       -s contentId=${ARG_CONTENT_ID}
+                       -s contentVersion=${ARG_VERSION}
+                       -i downloadDataSize=${ARG_DOWNLOAD_DATA_SIZE}
+                       -s localizedParameters.defaultLanguage=en-US
+                       -s "localizedParameters.en-US.titleName=${ARG_TITLE}"
+                       -s masterVersion=${ARG_MASTER_VERSION}
+                       -s requiredSystemSoftwareVersion=${ARG_SYSTEM_VER}
+                       -s titleId=${ARG_TITLE_ID}
+                       ${app0}/sce_sys/param.json
+    VERBATIM)
 
   foreach(module ${ARG_MODULES})
     get_filename_component(src ${module} ABSOLUTE

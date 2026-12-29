@@ -39,6 +39,7 @@ export MESON=${LIBRE_SCE_SDK}/bin/prospero-meson
 export PKG_CONFIG=${LIBRE_SCE_SDK}/bin/prospero-pkg-config
 
 export ELF2SELF=${LIBRE_SCE_SDK}/bin/prospero-elf2self
+export MKPARAM=${LIBRE_SCE_SDK}/bin/prospero-mkparam
 export MKGP5=${LIBRE_SCE_SDK}/bin/prospero-mkgp5
 export MKPKG=${LIBRE_SCE_SDK}/bin/prospero-mkpkg
 export DEPLOY=${LIBRE_SCE_SDK}/bin/prospero-deploy

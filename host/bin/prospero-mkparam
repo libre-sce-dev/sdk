@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 John Törnblom
+#
+# This program is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License as published by the
+# Free Software Foundation; either version 3, or (at your option) any
+# later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; see the file COPYING. If not, see
+# <http://www.gnu.org/licenses/>.
+'''
+Create a PS5 param.json file from KEY=VALUE pairs.
+'''
+
+import argparse
+import json
+import sys
+
+
+def split_pair(pair: str) -> tuple[str, str]:
+    key, sep, val = pair.partition("=")
+    if not sep:
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {pair!r}")
+    return key, val
+
+
+def int_pair(pair: str) -> tuple[str, int]:
+    key, val = split_pair(pair)
+    return key, int(val, 0)  # accepts 123, 0x7b, 0o173, ...
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        usage="%(prog)s [-i KEY=VALUE] [-s KEY=VALUE]... [param.json]",
+        description="Create a param.json file. Writes to stdout if no "
+                    "filename is given. A dot in KEY puts the entry in an "
+                    "object, e.g. localizedParameters.defaultLanguage.")
+    parser.add_argument("-i", dest="pairs", metavar="KEY=VALUE",
+                        action="append", type=int_pair,
+                        help="add an integer entry")
+    parser.add_argument("-s", dest="pairs", metavar="KEY=VALUE",
+                        action="append", type=split_pair,
+                        help="add a string entry")
+    parser.add_argument("filename", nargs="?",
+                        help="output file (default: stdout)")
+    args = parser.parse_args()
+
+    if not args.pairs:
+        parser.error("no entries to write")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+
+    params = {}
+    for key, val in args.pairs:
+        *parents, name = key.split(".")
+        obj = params
+        for parent in parents:
+            obj = obj.setdefault(parent, {})
+        obj[name] = val
+
+    text = json.dumps(params, indent=2, ensure_ascii=False) + "\n"
+    if args.filename is None:
+        sys.stdout.write(text)
+        return 0
+
+    try:
+        with open(args.filename, "w", encoding="utf-8") as fp:
+            fp.write(text)
+    except OSError as e:
+        print(f"{args.filename}: {e.strerror}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
