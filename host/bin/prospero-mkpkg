@@ -568,8 +568,10 @@ def content_version_word(param):
     return word
 
 
-def content_class(param):
+def content_class(volume_type, param):
     '''Returns the container's (content type, content flags).'''
+    if volume_type == "prospero_ac":
+        return 0x21, 0x0A020000
     if (_json_uint(param, "applicationCategoryType") or 0) == 0:
         return 0x20, 0x02020000
     return 0x26, 0x06020000
@@ -672,8 +674,6 @@ def validate_project(proj):
     def warning(msg):
         results.append((False, msg))
 
-    if proj.volume_type != "prospero_app":
-        fatal("Unsupported PKG volume type: " + proj.volume_type)
     if len(proj.passcode) != 32 or not proj.passcode.isascii():
         fatal("Passcode must be 32 ASCII characters long.")
     try:
@@ -696,7 +696,8 @@ def validate_project(proj):
 
     sources = dict(proj.files)
     if "eboot.bin" not in sources:
-        fatal("Required file eboot.bin is missing.")
+        if proj.volume_type == "prospero_app":
+            fatal("Required file eboot.bin is missing.")
     elif os.path.isfile(sources["eboot.bin"]):
         with open(sources["eboot.bin"], "rb") as f:
             magic = f.read(4)
@@ -1609,7 +1610,8 @@ def license_dat(content_id, drm_type=16, content_type=32):
     d[0:8] = b"RIF\0\x00\x01\xff\xff"
     d[20:32] = bytes.fromhex("515061437fffffffffffffff")
     d[32:32 + len(cid)] = cid
-    struct.pack_into(">HHHH", d, 80, 512, drm_type, content_type, 3)
+    struct.pack_into(">HHHH", d, 80, 512, drm_type, content_type,
+                     3 if content_type == 0x20 else 0)
     d[103] = 1
     h = sha256(cid.ljust(48, b"\0"))
     d[608:624] = h[:16]
@@ -2257,13 +2259,14 @@ class PkgBuilder:
 
     def _extras(self, content_id):
         '''The optional entries of the container, as it wants them.'''
+        content_type = 0x21 if self.proj.volume_type == "prospero_ac" else 0x20
         extras = [(entry_id, name, self._small(path), None)
                   for entry_id, path, name in CNT_PRESENTATION if self._small(path)]
         extras += [(entry_id, name, self._small(path), key)
                    for entry_id, path, name, key in CNT_PROTECTED if self._small(path)]
         extras += [
-            (0x0400, "license.dat", license_dat(content_id), 3),
-            (0x0401, "license.info", license_info(content_id), 4),
+            (0x0400, "license.dat", license_dat(content_id, content_type=content_type), 3),
+            (0x0401, "license.info", license_info(content_id, content_type), 4),
             (CNT_PLAYGO_SCENARIO_JSON, "playgo-scenario.json", playgo_scenario_json(), None),
         ]
         return extras
@@ -2364,7 +2367,7 @@ class PkgBuilder:
 
         log("Writing the container")
         playgo = PlayGo(content_id, mount_files(plan, blocks), cnt_offset)
-        content_type, content_flags = content_class(param)
+        content_type, content_flags = content_class(proj.volume_type, param)
         cnt = Container(content_id, proj.passcode, param_json, self._small("sce_sys/icon0.png"),
                         self._small("sce_sys/icon0.dds"), self._extras(content_id), playgo,
                         digests, game_digest, fih, outer_size, cnt_offset, seed, content_type,
