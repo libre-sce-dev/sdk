@@ -1,0 +1,58 @@
+libSceAppContentUtil/libSceAppContent {
+  global:
+    _Z5dummyv;
+    sceAppContentAddcontDelete;
+    sceAppContentAddcontEnqueueDownload;
+    sceAppContentAddcontEnqueueDownloadSp;
+    sceAppContentAddcontMount;
+    sceAppContentAddcontShrink;
+    sceAppContentAddcontUnmount;
+    sceAppContentAppParamGetInt;
+    sceAppContentAppParamGetString;
+    sceAppContentDownload0Expand;
+    sceAppContentDownload0Shrink;
+    sceAppContentDownload1Expand;
+    sceAppContentDownload1Shrink;
+    sceAppContentDownload2Expand;
+    sceAppContentDownload2Shrink;
+    sceAppContentDownloadDataFormat;
+    sceAppContentDownloadDataGetAvailableSpaceKb;
+    sceAppContentDownloadDataGetBlockSize;
+    sceAppContentGetAddcontDownloadProgress;
+    sceAppContentGetAddcontInfo;
+    sceAppContentGetAddcontInfoList;
+    sceAppContentGetEntitlementKey;
+    sceAppContentGetGameTrialsFlag;
+    sceAppContentGetPlayableStatus;
+    sceAppContentGetRegion;
+    sceAppContentInitialize;
+    sceAppContentRequestPatchInstall;
+    sceAppContentTemporaryDataFormat;
+    sceAppContentTemporaryDataGetAvailableSpaceKb;
+    sceAppContentTemporaryDataMount;
+    sceAppContentTemporaryDataMount2;
+    sceAppContentTemporaryDataUnmount;
+};
+
+libSceAppContentUtil/libSceAppContentBundle {
+  global:
+    sceAppContentCheckBundleLicenseOnDisc;
+};
+
+libSceAppContentUtil/libSceAppContentIro {
+  global:
+    sceAppContentAddcontEnqueueDownloadByEntitlemetId;
+    sceAppContentAddcontMountByEntitlemetId;
+    sceAppContentGetAddcontInfoByEntitlementId;
+    sceAppContentGetAddcontInfoListByIroTag;
+};
+
+libSceAppContentUtil/libSceAppContentPft {
+  global:
+    sceAppContentGetPftFlag;
+};
+
+libSceAppContentUtil/libSceAppContentSc {
+  global:
+    sceAppContentGetDownloadedStoreCountry;
+};
