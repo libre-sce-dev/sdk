@@ -10,3 +10,5 @@ __pycache__/
 *.sprx
 eboot.bin
 obj/
+
+include/orbis455.json

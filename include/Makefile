@@ -16,13 +16,22 @@
 
 include ../Makefile.inc
 
+STOOL_JSON := orbis455.json
+STOOL_URL  := https://raw.githubusercontent.com/OpenOrbis/stool/master/jsons/$(STOOL_JSON)
+
 .PHONY: all clean install
 
-all:
+# Do not keep half a file when a download fails
+.DELETE_ON_ERROR:
+
+all: $(STOOL_JSON)
+
+$(STOOL_JSON):
+	curl -fL -o $@ $(STOOL_URL)
 
 clean:
 
-install:
+install: $(STOOL_JSON)
 	install -d $(DESTDIR)/orbis/include
 	install -d $(DESTDIR)/prospero/include
 
@@ -31,3 +40,6 @@ install:
 
 	install -m 644 freebsd-13.1/sched.h $(DESTDIR)/orbis/include/
 	install -m 644 freebsd-13.1/sched.h $(DESTDIR)/prospero/include/
+
+	install -d $(DESTDIR)/orbis/include/sce
+	$(PYTHON) genheader.py $(STOOL_JSON) $(DESTDIR)/orbis/include/sce
