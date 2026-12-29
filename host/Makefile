@@ -92,3 +92,4 @@ install:
 
 	install -m 755 bin/sce-lld $(DESTDIR)/bin/orbis-ld
 	install -m 755 bin/sce-lld $(DESTDIR)/bin/prospero-lld
+	ln -sf prospero-lld $(DESTDIR)/bin/prospero-ld

@@ -16,6 +16,8 @@
 
 LIBRE_SCE_SDK := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
 
+CROSS_PREFIX := $(LIBRE_SCE_SDK)/bin/prospero-
+
 AS         := $(LIBRE_SCE_SDK)/bin/prospero-clang
 CC         := $(LIBRE_SCE_SDK)/bin/prospero-clang
 CXX        := $(LIBRE_SCE_SDK)/bin/prospero-clang++

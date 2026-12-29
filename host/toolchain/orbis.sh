@@ -20,6 +20,8 @@ export LIBRE_SCE_SDK="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
 export SYSROOT="${LIBRE_SCE_SDK}/orbis"
 export PREFIX="/user/local"
 
+export CROSS_PREFIX=${LIBRE_SCE_SDK}/bin/orbis-
+
 export AS=${LIBRE_SCE_SDK}/bin/orbis-as
 export CC=${LIBRE_SCE_SDK}/bin/orbis-clang
 export CXX=${LIBRE_SCE_SDK}/bin/orbis-clang++

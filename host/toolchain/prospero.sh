@@ -20,6 +20,8 @@ export LIBRE_SCE_SDK="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
 export SYSROOT="${LIBRE_SCE_SDK}/prospero"
 export PREFIX="/user/local"
 
+export CROSS_PREFIX=${LIBRE_SCE_SDK}/bin/prospero-
+
 export AS=${LIBRE_SCE_SDK}/bin/prospero-as
 export CC=${LIBRE_SCE_SDK}/bin/prospero-clang
 export CXX=${LIBRE_SCE_SDK}/bin/prospero-clang++
