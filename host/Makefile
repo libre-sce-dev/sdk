@@ -40,8 +40,8 @@ TOOLS := bin/sce-llvm \
          \
          bin/orbis-elf2self \
          bin/orbis-mkgp4 \
+         bin/orbis-mkparam \
          bin/orbis-mkpkg \
-         bin/orbis-mksfo \
          \
          bin/prospero-elf2self \
          bin/prospero-mkgp5 \

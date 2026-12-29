@@ -39,7 +39,7 @@ export MESON=${LIBRE_SCE_SDK}/bin/orbis-meson
 export PKG_CONFIG=${LIBRE_SCE_SDK}/bin/orbis-pkg-config
 
 export ELF2SELF=${LIBRE_SCE_SDK}/bin/orbis-elf2self
-export MKSFO=${LIBRE_SCE_SDK}/bin/orbis-mksfo
+export MKPARAM=${LIBRE_SCE_SDK}/bin/orbis-mkparam
 export MKGP4=${LIBRE_SCE_SDK}/bin/orbis-mkgp4
 export MKPKG=${LIBRE_SCE_SDK}/bin/orbis-mkpkg
 export DEPLOY=${LIBRE_SCE_SDK}/bin/orbis-deploy

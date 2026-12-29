@@ -28,7 +28,7 @@ RANLIB     := $(LIBRE_SCE_SDK)/bin/orbis-ranlib
 STRIP      := $(LIBRE_SCE_SDK)/bin/orbis-strip
 
 ELF2SELF   := $(LIBRE_SCE_SDK)/bin/orbis-elf2self
-MKSFO      := $(LIBRE_SCE_SDK)/bin/orbis-mksfo
+MKPARAM    := $(LIBRE_SCE_SDK)/bin/orbis-mkparam
 MKGP4      := $(LIBRE_SCE_SDK)/bin/orbis-mkgp4
 MKPKG      := $(LIBRE_SCE_SDK)/bin/orbis-mkpkg
 DEPLOY     := $(LIBRE_SCE_SDK)/bin/orbis-deploy

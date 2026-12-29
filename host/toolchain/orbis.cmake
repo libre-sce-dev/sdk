@@ -61,7 +61,7 @@ set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
 
 set(DEPLOY ${LIBRE_SCE_SDK}/bin/orbis-deploy CACHE PATH "")
 set(ELF2SELF ${LIBRE_SCE_SDK}/bin/orbis-elf2self CACHE PATH "")
-set(MKSFO ${LIBRE_SCE_SDK}/bin/orbis-mksfo CACHE PATH "")
+set(MKPARAM ${LIBRE_SCE_SDK}/bin/orbis-mkparam CACHE PATH "")
 set(MKGP4 ${LIBRE_SCE_SDK}/bin/orbis-mkgp4 CACHE PATH "")
 set(MKPKG ${LIBRE_SCE_SDK}/bin/orbis-mkpkg CACHE PATH "")
 
@@ -119,17 +119,17 @@ function(orbis_add_pkg target)
 
   add_custom_command(OUTPUT ${app0}/sce_sys/param.sfo
     COMMAND ${CMAKE_COMMAND} -E make_directory ${app0}/sce_sys
-    COMMAND ${MKSFO} -i APP_TYPE=${ARG_APP_TYPE}
-                     -i ATTRIBUTE=${ARG_ATTRIBUTE}
-                     -i SYSTEM_VER=${ARG_SYSTEM_VER}
-                     -i DOWNLOAD_DATA_SIZE=${ARG_DOWNLOAD_DATA_SIZE}
-                     -s4 CATEGORY=${ARG_CATEGORY}
-                     -s128 TITLE=${ARG_TITLE}
-                     -s12 TITLE_ID=${ARG_TITLE_ID}
-                     -s48 CONTENT_ID=${ARG_CONTENT_ID}
-                     -s8 APP_VER=${ARG_VERSION}
-                     -s8 VERSION=${ARG_VERSION}
-                     ${app0}/sce_sys/param.sfo
+    COMMAND ${MKPARAM} -i APP_TYPE=${ARG_APP_TYPE}
+                       -i ATTRIBUTE=${ARG_ATTRIBUTE}
+                       -i SYSTEM_VER=${ARG_SYSTEM_VER}
+                       -i DOWNLOAD_DATA_SIZE=${ARG_DOWNLOAD_DATA_SIZE}
+                       -s4 CATEGORY=${ARG_CATEGORY}
+                       -s128 TITLE=${ARG_TITLE}
+                       -s12 TITLE_ID=${ARG_TITLE_ID}
+                       -s48 CONTENT_ID=${ARG_CONTENT_ID}
+                       -s8 APP_VER=${ARG_VERSION}
+                       -s8 VERSION=${ARG_VERSION}
+                       ${app0}/sce_sys/param.sfo
     VERBATIM)
 
   foreach(module ${ARG_MODULES})
