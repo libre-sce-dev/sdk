@@ -124,7 +124,7 @@ function(orbis_add_pkg target)
                        -i SYSTEM_VER=${ARG_SYSTEM_VER}
                        -i DOWNLOAD_DATA_SIZE=${ARG_DOWNLOAD_DATA_SIZE}
                        -s4 CATEGORY=${ARG_CATEGORY}
-                       -s128 TITLE=${ARG_TITLE}
+                       -s128 "TITLE=${ARG_TITLE}"
                        -s12 TITLE_ID=${ARG_TITLE_ID}
                        -s48 CONTENT_ID=${ARG_CONTENT_ID}
                        -s8 APP_VER=${ARG_VERSION}
