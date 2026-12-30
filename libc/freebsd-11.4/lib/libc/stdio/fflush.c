@@ -125,6 +125,15 @@ __sflush(FILE *fp)
 	for (; n > 0; n -= t, p += t) {
 		t = _swrite(fp, (char *)p, n);
 		if (t <= 0) {
+#ifdef __SCE__	/* from FreeBSD 13.5: CVE-2023-5941 */
+			if (p > fp->_p)
+				/* Some was written. */
+				memmove(fp->_p, p, n);
+			/* Reset _p and _w. */
+			fp->_p += n;
+			if ((fp->_flags & __SNBF) == 0)
+				fp->_w -= n;
+#else
 			/* Reset _p and _w. */
 			if (p > fp->_p) {
 				/* Some was written. */
@@ -133,6 +142,7 @@ __sflush(FILE *fp)
 				if ((fp->_flags & (__SLBF | __SNBF)) == 0)
 					fp->_w -= n;
 			}
+#endif
 			fp->_flags |= __SERR;
 			return (EOF);
 		}

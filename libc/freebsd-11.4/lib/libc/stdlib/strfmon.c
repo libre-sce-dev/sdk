@@ -236,8 +236,14 @@ vstrfmon_l(char * __restrict s, size_t maxsize, locale_t loc,
 			free(currency_symbol);
 		if (flags & USE_INTL_CURRENCY) {
 			currency_symbol = strdup(lc->int_curr_symbol);
+#ifdef __SCE__	/* from FreeBSD 13.5: it is empty in the C locale */
+			if (currency_symbol != NULL &&
+			    strlen(currency_symbol) > 3)
+				space_char = currency_symbol[3];
+#else
 			if (currency_symbol != NULL)
 				space_char = *(currency_symbol+3);
+#endif
 		} else
 			currency_symbol = strdup(lc->currency_symbol);
 
@@ -634,7 +640,11 @@ __format_grouped_double(double value, int *flags,
 		memset(bufend, pad_char, padded);
 	}
 
+#ifdef __SCE__	/* from FreeBSD 13.5: that is a byte too many */
+	bufsize = rslt + bufsize - bufend;
+#else
 	bufsize = bufsize - (bufend - rslt) + 1;
+#endif
 	memmove(rslt, bufend, bufsize);
 	free(avalue);
 	return (rslt);

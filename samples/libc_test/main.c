@@ -27,6 +27,7 @@ along with this program; see the file COPYING. If not, see
 #include <locale.h>
 #include <math.h>
 #include <pthread.h>
+#include <regex.h>
 #include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -141,6 +142,72 @@ test_stdio_lock(void) {
   CHECK(printf("second, ") > 0);
   CHECK(!fflush(stdout));
   CHECK(fprintf(stderr, "stderr, ") > 0);
+
+  return 0;
+}
+
+
+static int
+test_stdio_arguments(void) {
+  char buf[8] = "text";
+  FILE *f;
+
+  CHECK(f=fmemopen(buf, sizeof(buf), "r"));
+  CHECK(putc('x', f) == EOF);
+  CHECK(!fclose(f));
+  CHECK(!strcmp(buf, "text"));
+
+  CHECK(f=fopen("/dev/null", "w"));
+  CHECK(setvbuf(f, 0, _IOFBF, (size_t)1 << 32));
+  CHECK(!fclose(f));
+
+  return 0;
+}
+
+
+static int stdio_room;
+
+
+// Takes stdio_room bytes, and then fails.
+static int
+stdio_write(void *arg, const char *buf, int size) {
+  int n = size < stdio_room ? size : stdio_room;
+
+  if(!n) {
+    errno = EAGAIN;
+    return -1;
+  }
+  stdio_room -= n;
+
+  return n;
+}
+
+
+// What could not be written stays in the buffer, which must not overflow.
+static int
+test_stdio_error(void) {
+  static struct {
+    char buf[64];
+    char after[64];
+  } mem;
+  FILE *f;
+
+  CHECK(f=fwopen(0, stdio_write));
+  CHECK(!setvbuf(f, mem.buf, _IOLBF, sizeof(mem.buf)));
+  for(int i=0; i<40; i++) {
+    CHECK(putc('a', f) == 'a');
+  }
+  stdio_room = 8;
+  CHECK(fflush(f) == EOF);
+  for(int i=0; i<64; i++) {
+    putc('b', f);
+  }
+  for(int i=0; i<sizeof(mem.after); i++) {
+    CHECK(!mem.after[i]);
+  }
+  CHECK(!memcmp(mem.buf, "aaaaaaaa", 8) && mem.buf[31] == 'a');
+  stdio_room = 1000;
+  CHECK(!fclose(f));
 
   return 0;
 }
@@ -412,6 +479,21 @@ int main(void);
 
 
 static int
+test_regex(void) {
+  regex_t re;
+
+  // characters above 255 are kept apart from the others
+  CHECK(!regcomp(&re, "^[ab\u0151]$", REG_EXTENDED));
+  CHECK(!regexec(&re, "a", 0, 0, 0));
+  CHECK(!regexec(&re, "\u0151", 0, 0, 0));
+  CHECK(regexec(&re, "c", 0, 0, 0) == REG_NOMATCH);
+  regfree(&re);
+
+  return 0;
+}
+
+
+static int
 test_math(void) {
   // not known to the compiler, so that it has to call the functions
   volatile double one = 1, tiny = 0x1p-30;
@@ -419,6 +501,9 @@ test_math(void) {
   CHECK(sin(one) == 0x1.aed548f090ceep-1);
   CHECK(pow(one + one, 0.5) == 0x1.6a09e667f3bcdp+0);
   CHECK(fma(one + tiny, one - tiny, -one) == -0x1p-60);
+
+  CHECK(powf(0x1.ffffeep-1f * one, -0x1p27f) < INFINITY);
+  CHECK(hypotl(0x1p-16440L * one, 0x1p-16440L * one) > 0x1p-16440L);
 
   CHECK(!fesetround(FE_UPWARD));
   CHECK(rint(one + tiny) == 2);
@@ -563,6 +648,8 @@ main(void) {
   run("thread_local initial values", test_thread_local_init);
   run("malloc in threads", test_malloc_threads);
   run("stdio locks", test_stdio_lock);
+  run("stdio errors", test_stdio_error);
+  run("stdio arguments", test_stdio_arguments);
   run("large malloc", test_malloc_large);
   run("malloc and free", test_malloc_reuse);
   run("malloc alignment", test_malloc_alignment);
@@ -574,6 +661,7 @@ main(void) {
   run("setjmp", test_setjmp);
   run("time", test_time);
   run("random", test_random);
+  run("regex", test_regex);
   run("math", test_math);
   run("unwind table", test_unwind_table);
   run("modules", test_modules);

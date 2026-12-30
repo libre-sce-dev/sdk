@@ -375,25 +375,87 @@ def _make_crc_table(poly):
 
 
 _CRC32C_TABLE = _make_crc_table(0x82F63B78)
-_CRC32C_ZERO_BLOCK = None
+_CRC32C_LANES = 1024
+
+
+def _crc32c_extend(crc, data):
+    for b in data:
+        crc = _CRC32C_TABLE[(crc ^ b) & 0xFF] ^ (crc >> 8)
+    return crc
+
+
+class _Crc32cLanes:
+    '''The CRC of many equal parts of a block at once: bytes.translate() looks up a byte of
+    all of them. The CRCs are kept as four strings, one for each of their bytes.'''
+
+    def __init__(self):
+        self.step = [bytes(c >> shift & 0xFF for c in _CRC32C_TABLE) for shift in (0, 8, 16, 24)]
+
+        # For each halving of the parts: what zeros, as many as the second part has bytes,
+        # make of each byte of the CRC of the first one
+        self.shifts = []
+        size = BLOCK // _CRC32C_LANES
+        bits = [_crc32c_extend(1 << i, bytes(size)) for i in range(32)]
+        while size < BLOCK:
+            table = []
+            for at in range(0, 32, 8):
+                crcs = [0]
+                for bit in bits[at:at + 8]:
+                    crcs += [crc ^ bit for crc in crcs]
+                table.append([bytes(c >> shift & 0xFF for c in crcs) for shift in (0, 8, 16, 24)])
+            self.shifts.append(table)
+            bits = [self._apply(bits, bit) for bit in bits]  # twice as many zeros
+            size *= 2
+
+    @staticmethod
+    def _apply(bits, crc):
+        out = 0
+        for i, bit in enumerate(bits):
+            if crc >> i & 1:
+                out ^= bit
+        return out
+
+    def crc(self, data):
+        load = int.from_bytes
+        count = _CRC32C_LANES
+        size = BLOCK // count
+
+        # The CRC starts with ones, which is the same as inverting the first four bytes
+        data = bytes(b ^ 0xFF for b in data[:4]) + data[4:]
+        s0, s1, s2, s3 = self.step
+        c0 = c1 = c2 = c3 = 0
+        for at in range(size):
+            index = (c0 ^ load(data[at::size], "little")).to_bytes(count, "little")
+            c0 = load(index.translate(s0), "little") ^ c1
+            c1 = load(index.translate(s1), "little") ^ c2
+            c2 = load(index.translate(s2), "little") ^ c3
+            c3 = load(index.translate(s3), "little")
+
+        parts = [c.to_bytes(count, "little") for c in (c0, c1, c2, c3)]
+        for table in self.shifts:
+            count //= 2
+            crcs = [load(part[1::2], "little") for part in parts]
+            for part, tables in zip(parts, table):
+                first = part[::2]
+                for i in range(4):
+                    crcs[i] ^= load(first.translate(tables[i]), "little")
+            parts = [c.to_bytes(count, "little") for c in crcs]
+        return load(b"".join(parts), "little") ^ 0xFFFFFFFF
+
+
+_crc32c_lanes = None
 
 
 def crc32c(data):
     '''CRC-32C (Castagnoli), as used by playgo-chunk.crc.'''
-    global _CRC32C_ZERO_BLOCK
+    global _crc32c_lanes
     if _crc32c_native is not None:
         return _crc32c_native(bytes(data)) & 0xFFFFFFFF
-    zero = len(data) == BLOCK and not any(data)
-    if zero and _CRC32C_ZERO_BLOCK is not None:
-        return _CRC32C_ZERO_BLOCK
-    table = _CRC32C_TABLE
-    c = 0xFFFFFFFF
-    for b in data:
-        c = table[(c ^ b) & 0xFF] ^ (c >> 8)
-    c ^= 0xFFFFFFFF
-    if zero:
-        _CRC32C_ZERO_BLOCK = c
-    return c
+    if len(data) != BLOCK:
+        return _crc32c_extend(0xFFFFFFFF, data) ^ 0xFFFFFFFF
+    if _crc32c_lanes is None:
+        _crc32c_lanes = _Crc32cLanes()
+    return _crc32c_lanes.crc(bytes(data))
 
 
 def chunk_crc(data):

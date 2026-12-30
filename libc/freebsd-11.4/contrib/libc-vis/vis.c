@@ -465,7 +465,12 @@ istrsenvisx(char **mbdstp, size_t *dlen, const char *mbsrc, size_t mblength,
 	while (mbslength > 0) {
 		/* Convert one multibyte character to wchar_t. */
 		if (!cerr)
+#ifdef __SCE__	/* from FreeBSD 13.5: do not read past the end */
+			clen = mbrtowc(src, mbsrc, MIN(mbslength, MB_LEN_MAX),
+			    &mbstate);
+#else
 			clen = mbrtowc(src, mbsrc, MB_LEN_MAX, &mbstate);
+#endif
 		if (cerr || clen < 0) {
 			/* Conversion error, process as a byte instead. */
 			*src = (wint_t)(u_char)*mbsrc;

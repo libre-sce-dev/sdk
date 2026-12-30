@@ -82,7 +82,11 @@ hypotl(long double x, long double y)
 	        man_t manh, manl;
 		GET_LDBL_MAN(manh,manl,b);
 		if((manh|manl)==0) return a;
+#ifdef __SCE__	/* from FreeBSD 13.5: with 0, its highest bit is not set */
+		t1=1;
+#else
 		t1=0;
+#endif
 		SET_HIGH_WORD(t1,ESW(MAX_EXP-2));	/* t1=2^(MAX_EXP-2) */
 		b *= t1;
 		a *= t1;

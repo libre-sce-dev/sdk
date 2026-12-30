@@ -138,8 +138,13 @@ fmemopen(void * __restrict buf, size_t size, const char * __restrict mode)
 	}
 
 	f = funopen(ck,
+#ifdef __SCE__	/* from FreeBSD 13.5; O_RDONLY is 0 */
+	    (flags & O_ACCMODE) == O_WRONLY ? NULL : fmemopen_read,
+	    (flags & O_ACCMODE) == O_RDONLY ? NULL : fmemopen_write,
+#else
 	    flags & O_WRONLY ? NULL : fmemopen_read, 
 	    flags & O_RDONLY ? NULL : fmemopen_write,
+#endif
 	    fmemopen_seek, fmemopen_close);
 
 	if (f == NULL) {

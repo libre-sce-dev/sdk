@@ -1323,6 +1323,35 @@ singleton(cset *cs)
 {
 	wint_t i, s, n;
 
+#ifdef __SCE__	/* from FreeBSD 13.5: characters above 255 count too */
+	/* Exclude the complicated cases we don't want to deal with */
+	if (cs->nranges != 0 || cs->ntypes != 0 || cs->icase != 0)
+		return (OUT);
+
+	if (cs->nwides > 1)
+		return (OUT);
+
+	/* Count the number of characters present in the bitmap */
+	for (i = n = 0; i < NC; i++)
+		if (CHIN(cs, i)) {
+			n++;
+			s = i;
+		}
+
+	if (n > 1)
+		return (OUT);
+
+	if (n == 1) {
+		if (cs->nwides == 0)
+			return (s);
+		else
+			return (OUT);
+	}
+	if (cs->nwides == 1)
+		return (cs->wides[0]);
+
+	return (OUT);
+#else
 	for (i = n = 0; i < NC; i++)
 		if (CHIN(cs, i)) {
 			n++;
@@ -1335,6 +1364,7 @@ singleton(cset *cs)
 		return (cs->wides[0]);
 	/* Don't bother handling the other cases. */
 	return (OUT);
+#endif
 }
 
 /*

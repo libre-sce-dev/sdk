@@ -249,6 +249,9 @@ static int dupcomponent(int type, locale_t base, locale_t new)
 
 locale_t newlocale(int mask, const char *locale, locale_t base)
 {
+#ifdef __SCE__	/* from FreeBSD 13.5: free base, which the new locale replaces */
+	locale_t orig_base = base;
+#endif
 	int type;
 	const char *realLocale = locale;
 	int useenv = 0;
@@ -296,6 +299,11 @@ locale_t newlocale(int mask, const char *locale, locale_t base)
 		xlocale_release(new);
 		new = NULL;
 	}
+#ifdef __SCE__
+	else if (base == orig_base) {
+		xlocale_release(base);
+	}
+#endif
 
 	return (new);
 }
