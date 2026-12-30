@@ -754,9 +754,15 @@ FREEBSD_SOURCES += lib/libc/uuid/uuid_is_nil.c
 FREEBSD_SOURCES += lib/libc/uuid/uuid_stream.c
 FREEBSD_SOURCES += lib/libc/uuid/uuid_to_string.c
 
+# librt
+FREEBSD_SOURCES += lib/librt/sigev_thread.c
+FREEBSD_SOURCES += lib/librt/timer.c
+
 # From FreeBSD 13.1, on top of what the kernels have
+SCE_SOURCES += freebsd-13.1/lib/libc/gen/getentropy.c
 SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_getaffinity.c
 SCE_SOURCES += freebsd-13.1/lib/libc/gen/sched_setaffinity.c
+SCE_SOURCES += freebsd-13.1/lib/libc/gen/timespec_get.c
 
 # settings and data that FreeBSD reads from files
 SCE_SOURCES += sce/config/etc.c
@@ -777,6 +783,7 @@ SCE_SOURCES += sce/kernel/dirblksiz.c
 SCE_SOURCES += sce/kernel/faccessat.c
 SCE_SOURCES += sce/kernel/fcntl.c
 SCE_SOURCES += sce/kernel/getpagesizes.c
+SCE_SOURCES += sce/kernel/getrandom.c
 SCE_SOURCES += sce/kernel/if_data.c
 SCE_SOURCES += sce/kernel/pipe2.c
 SCE_SOURCES += sce/kernel/posix_fadvise.c

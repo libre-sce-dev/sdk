@@ -501,6 +501,9 @@ int	 execvP(const char *, const char *, char * const *);
 int	 feature_present(const char *);
 char	*fflagstostr(u_long);
 int	 getdomainname(char *, int);
+#ifdef __SCE__ /* from FreeBSD 13.1 */
+int	 getentropy(void *, size_t);
+#endif
 int	 getgrouplist(const char *, gid_t, gid_t *, int *);
 int	 getloginclass(char *, size_t);
 mode_t	 getmode(const void *, mode_t);

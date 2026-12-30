@@ -29,6 +29,7 @@ along with this program; see the file COPYING. If not, see
 #include <pthread.h>
 #include <regex.h>
 #include <setjmp.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +38,7 @@ along with this program; see the file COPYING. If not, see
 #include <unistd.h>
 #include <wchar.h>
 
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
@@ -305,6 +307,8 @@ test_files(void) {
 
   CHECK(tmpnam(path));
   CHECK((fd=open(path, O_CREAT | O_EXCL | O_RDWR, 0600)) >= 0);
+  CHECK(write(fd, "a", 1) == 1);
+  CHECK(!fdatasync(fd));
   CHECK(!close(fd));
   CHECK((f=fopen(path, "we")));
   CHECK((f=freopen(path, "re", f)));
@@ -444,10 +448,13 @@ test_setjmp(void) {
 static int
 test_time(void) {
   time_t now = time(0);
+  struct timespec ts;
   char buf[128];
   struct tm tm;
 
   CHECK(now > 0);
+  CHECK(timespec_get(&ts, TIME_UTC) == TIME_UTC);
+  CHECK(ts.tv_sec - now < 2);
   CHECK(localtime_r(&now, &tm));
   CHECK(strftime(buf, sizeof(buf), "%F %T UTC%z (%Z), ", &tm));
   print(buf);
@@ -463,6 +470,56 @@ test_time(void) {
 }
 
 
+static volatile int timer_calls;
+
+
+static void
+on_timer(union sigval val) {
+  timer_calls += val.sival_int;
+}
+
+
+static int
+test_timer(void) {
+  struct itimerspec its = {.it_value = {.tv_nsec = 20000000}};
+  struct timespec timeout = {.tv_sec = 5};
+  struct sigevent sev = {0};
+  sigset_t set, old;
+  timer_t timer;
+  int sig;
+
+  // a signal
+  sigemptyset(&set);
+  sigaddset(&set, SIGUSR1);
+  CHECK(!pthread_sigmask(SIG_BLOCK, &set, &old));
+  sev.sigev_notify = SIGEV_SIGNAL;
+  sev.sigev_signo = SIGUSR1;
+  CHECK(!timer_create(CLOCK_MONOTONIC, &sev, &timer));
+  CHECK(!timer_settime(timer, 0, &its, 0));
+  sig = sigtimedwait(&set, 0, &timeout);
+  CHECK(sig == SIGUSR1);
+  CHECK(!timer_delete(timer));
+  CHECK(!pthread_sigmask(SIG_SETMASK, &old, 0));
+
+  // a function in a thread, more than once
+  sev.sigev_notify = SIGEV_THREAD;
+  sev.sigev_notify_function = on_timer;
+  sev.sigev_value.sival_int = 2;
+  its.it_interval = its.it_value;
+  CHECK(!timer_create(CLOCK_MONOTONIC, &sev, &timer));
+  CHECK(!timer_settime(timer, 0, &its, 0));
+  for(int i=0; i<500 && timer_calls<6; i++) {
+    usleep(10000);
+  }
+  CHECK(timer_calls >= 6);
+  CHECK(!timer_gettime(timer, &its));
+  CHECK(its.it_interval.tv_nsec == 20000000);
+  CHECK(!timer_delete(timer));
+
+  return 0;
+}
+
+
 static int
 test_random(void) {
   unsigned int a = arc4random();
@@ -470,6 +527,18 @@ test_random(void) {
   unsigned int c = arc4random();
 
   CHECK(a != b || b != c);
+
+  // more than the kernel gives at once
+  unsigned char buf[1000] = {0};
+  int zeros = 0;
+
+  CHECK(getentropy(buf, 257) == -1 && errno == EIO);
+  CHECK(!getentropy(buf, 256));
+  CHECK(getrandom(buf, sizeof(buf), 0) == sizeof(buf));
+  for(int i=0; i<sizeof(buf); i++) {
+    zeros += !buf[i];
+  }
+  CHECK(zeros < 50);
 
   return 0;
 }
@@ -660,6 +729,7 @@ main(void) {
   run("locale", test_locale);
   run("setjmp", test_setjmp);
   run("time", test_time);
+  run("timer", test_timer);
   run("random", test_random);
   run("regex", test_regex);
   run("math", test_math);

@@ -115,4 +115,16 @@ void random_harvest_direct(const void *, u_int, u_int, enum random_entropy_sourc
 
 #endif /* _KERNEL */
 
+#ifdef __SCE__ /* from FreeBSD 13.1 */
+#include <sys/types.h>
+
+#define GRND_NONBLOCK	0x1
+#define GRND_RANDOM	0x2
+#define GRND_INSECURE	0x4
+
+__BEGIN_DECLS
+ssize_t getrandom(void *buf, size_t buflen, unsigned int flags);
+__END_DECLS
+#endif
+
 #endif /* _SYS_RANDOM_H_ */

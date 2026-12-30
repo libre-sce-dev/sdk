@@ -206,6 +206,15 @@ int timer_oshandle_np(timer_t timerid);
 #if __POSIX_VISIBLE >= 200809 || defined(_XLOCALE_H_)
 #include <xlocale/_time.h>
 #endif
+
+#ifdef __SCE__ /* from FreeBSD 13.1 */
+#if __BSD_VISIBLE || __ISO_C_VISIBLE >= 2011 || \
+    (defined(__cplusplus) && __cplusplus >= 201703)
+#include <sys/_timespec.h>
+#define TIME_UTC	1	/* time elapsed since epoch */
+int timespec_get(struct timespec *ts, int base);
+#endif
+#endif
 __END_DECLS
 
 #endif /* !_TIME_H_ */
