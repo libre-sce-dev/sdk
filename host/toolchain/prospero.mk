@@ -31,6 +31,7 @@ STRIP      := $(LIBRE_SCE_SDK)/bin/prospero-strip
 
 ELF2SELF   := $(LIBRE_SCE_SDK)/bin/prospero-elf2self
 MKPARAM    := $(LIBRE_SCE_SDK)/bin/prospero-mkparam
+MKDDS      := $(LIBRE_SCE_SDK)/bin/prospero-mkdds
 MKGP5      := $(LIBRE_SCE_SDK)/bin/prospero-mkgp5
 MKPKG      := $(LIBRE_SCE_SDK)/bin/prospero-mkpkg
 DEPLOY     := $(LIBRE_SCE_SDK)/bin/prospero-deploy

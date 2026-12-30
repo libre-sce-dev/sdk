@@ -44,6 +44,7 @@ TOOLS := bin/sce-llvm \
          bin/orbis-mkpkg \
          \
          bin/prospero-elf2self \
+         bin/prospero-mkdds \
          bin/prospero-mkgp5 \
          bin/prospero-mkparam \
          bin/prospero-mkpkg

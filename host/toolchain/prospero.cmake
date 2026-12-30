@@ -62,6 +62,7 @@ set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
 set(DEPLOY ${LIBRE_SCE_SDK}/bin/prospero-deploy CACHE PATH "")
 set(ELF2SELF ${LIBRE_SCE_SDK}/bin/prospero-elf2self CACHE PATH "")
 set(MKPARAM ${LIBRE_SCE_SDK}/bin/prospero-mkparam CACHE PATH "")
+set(MKDDS ${LIBRE_SCE_SDK}/bin/prospero-mkdds CACHE PATH "")
 set(MKGP5 ${LIBRE_SCE_SDK}/bin/prospero-mkgp5 CACHE PATH "")
 set(MKPKG ${LIBRE_SCE_SDK}/bin/prospero-mkpkg CACHE PATH "")
 
@@ -161,6 +162,19 @@ function(prospero_add_pkg target)
     endif()
     list(APPEND assets ${dst})
   endforeach()
+
+  # The PS5 only shows these pictures as DDS
+  foreach(pic pic0 pic1)
+    set(src ${CMAKE_CURRENT_SOURCE_DIR}/sce_sys/${pic})
+    if(${src}.png IN_LIST asset_deps AND NOT ${src}.dds IN_LIST asset_deps)
+      add_custom_command(OUTPUT ${app0}/sce_sys/${pic}.dds
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${app0}/sce_sys
+        COMMAND ${MKDDS} ${src}.png ${app0}/sce_sys/${pic}.dds
+        DEPENDS ${src}.png VERBATIM)
+      list(APPEND files sce_sys/${pic}.dds)
+    endif()
+  endforeach()
+
   if(assets)
     list(PREPEND assets -C ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
