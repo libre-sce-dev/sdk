@@ -31,6 +31,9 @@ import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 try:
@@ -42,6 +45,8 @@ except ImportError:  # pragma: no cover
 BLOCK_SIZE = 0x10000     # PFS block size
 XTS_SECTOR_SIZE = 0x1000  # PFS encryption sector size
 PLAYGO_CHUNK_SIZE = 0x10000
+COMPRESSED_MAX = BLOCK_SIZE * 9 // 10  # blocks that shrink less are stored as they are
+COMPRESSED_WBITS = 12     # the console decompresses with a window of 4 KiB
 
 
 ###############################################################################
@@ -915,6 +920,13 @@ class FSFile(FSNode):
     def read_all(self):
         return b"".join(self.read_chunks())
 
+    def is_executable(self):
+        '''True for a SELF or an ELF.'''
+        if self.path is None:
+            return False
+        with open(self.path, "rb") as f:
+            return f.read(4) in (b"\x4f\x15\x3d\x1d", b"\x7fELF")
+
 
 def is_entry_file(node, root):
     '''True if `node` is sce_sys/<name> where <name> is stored as a PKG entry.'''
@@ -1275,6 +1287,14 @@ class PfsBuilder:
         if self.size > pos:
             yield from zeros(self.size - pos)
 
+    def executable_blocks(self):
+        '''The numbers of the blocks with executables in them.'''
+        blocks = set()
+        for n in self.all_nodes:
+            if isinstance(n, FSFile) and n.is_executable():
+                blocks.update(range(n.ino.start_block, n.ino.start_block + n.ino.blocks))
+        return blocks
+
 
 _ZERO_CHUNK = bytes(1 << 20)
 
@@ -1304,25 +1324,86 @@ class ChunkReader:
         return out
 
 
+def pfsc_header(offsets, header_size):
+    '''The header of a PFSC container, with the offset of each block, and of the end.'''
+    hdr = bytearray(header_size)
+    struct.pack_into(">I", hdr, 0, 0x50465343)  # "PFSC"
+    struct.pack_into("<iiiqqqq", hdr, 4, 0, 6, BLOCK_SIZE, BLOCK_SIZE, 0x400,
+                     header_size, (len(offsets) - 1) * BLOCK_SIZE)
+    struct.pack_into(f"<{len(offsets)}q", hdr, 0x400, *offsets)
+    return bytes(hdr)
+
+
+def pfsc_header_size(num_blocks):
+    extra = ((8 + num_blocks * 8 - 0xFC00) + 0xFFFF) // 0x10000
+    return BLOCK_SIZE + (BLOCK_SIZE * extra if extra > 0 else 0)
+
+
 def pfsc_stream(inner):
     '''An uncompressed PFSC container around a PFS image builder.'''
     size = inner.size
     num_blocks = ceil_div(size, BLOCK_SIZE)
-    extra = ((8 + num_blocks * 8 - 0xFC00) + 0xFFFF) // 0x10000
-    header_size = BLOCK_SIZE + (BLOCK_SIZE * extra if extra > 0 else 0)
+    header_size = pfsc_header_size(num_blocks)
 
     def chunks():
-        hdr = bytearray(header_size)
-        struct.pack_into(">I", hdr, 0, 0x50465343)  # "PFSC"
-        struct.pack_into("<iiiqqqq", hdr, 4, 0, 6, BLOCK_SIZE, BLOCK_SIZE, 0x400,
-                         header_size, num_blocks * BLOCK_SIZE)
-        struct.pack_into(f"<{num_blocks + 1}q", hdr, 0x400,
-                         *range(header_size, header_size + (num_blocks + 1) * BLOCK_SIZE,
-                                BLOCK_SIZE))
-        yield bytes(hdr)
+        yield pfsc_header(range(header_size, header_size + (num_blocks + 1) * BLOCK_SIZE,
+                                BLOCK_SIZE), header_size)
         yield from inner.stream()
 
     return chunks, header_size + size, size
+
+
+def compress_block(data):
+    '''The block compressed with zlib, or as it is if that does not make it a lot smaller.'''
+    deflate = zlib.compressobj(wbits=COMPRESSED_WBITS)
+    compressed = deflate.compress(data) + deflate.flush()
+    return compressed if len(compressed) <= COMPRESSED_MAX else data
+
+
+def compress_blocks(inner, raw):
+    '''Yields the blocks of a PFS image, compressed, but for those with a number in `raw`.'''
+    reader = ChunkReader(inner.stream())
+    # zlib releases the GIL, so threads are enough. The queue bounds the memory in use.
+    workers = os.cpu_count() or 1
+    with ThreadPoolExecutor(workers) as pool:
+        pending = deque()
+        for block in range(ceil_div(inner.size, BLOCK_SIZE)):
+            data = reader.read(BLOCK_SIZE)
+            if len(data) != BLOCK_SIZE:
+                raise ValueError("internal error: short PFS image")
+            pending.append(pool.submit(bytes if block in raw else compress_block, data))
+            if len(pending) >= workers * 8:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
+
+
+def pfsc_compressed_stream(inner):
+    '''A PFSC container around a PFS image builder, with its blocks compressed.
+
+    A block is known to be compressed by being stored in less than BLOCK_SIZE bytes. The
+    layout of the PKG, and the header, depend on the compressed sizes, so the blocks are
+    compressed twice: here for their sizes, and again when they are written. The second
+    time skips those that are stored as they are.
+
+    Executables are not compressed, as a precaution: the console does not load them like
+    other files.'''
+    header_size = pfsc_header_size(ceil_div(inner.size, BLOCK_SIZE))
+    raw = inner.executable_blocks()
+    offsets = [header_size]
+    for block, data in enumerate(compress_blocks(inner, raw)):
+        offsets.append(offsets[-1] + len(data))
+        if len(data) == BLOCK_SIZE:
+            raw.add(block)
+
+    def chunks():
+        yield pfsc_header(offsets, header_size)
+        for block, data in enumerate(compress_blocks(inner, raw)):
+            if len(data) != offsets[block + 1] - offsets[block]:
+                raise ValueError("a file changed while building the PKG")
+            yield data
+
+    return chunks, offsets[-1], inner.size
 
 
 ###############################################################################
@@ -1600,9 +1681,10 @@ def log_nothing(msg):
 
 
 class PkgBuilder:
-    def __init__(self, proj, log=log_nothing):
+    def __init__(self, proj, log=log_nothing, compress=False):
         self.proj = proj
         self.log = log
+        self.compress = compress
         self.content_id = proj.content_id
         self.passcode = proj.passcode
         self.volume_type = proj.volume_type
@@ -1675,8 +1757,13 @@ class PkgBuilder:
             self.inner = PfsBuilder(self.root, self.file_time,
                                     min_blocks=0x55 if self.content_type == CONTENT_TYPE_GD
                                     else 0)
+            if self.compress:
+                log("Compressing inner PFS...")
+                chunks, size, csize = pfsc_compressed_stream(self.inner)
+                log(f"Compressed {csize} bytes to {size}")
+            else:
+                chunks, size, csize = pfsc_stream(self.inner)
             log("Preparing outer PFS...")
-            chunks, size, csize = pfsc_stream(self.inner)
             outer_root = FSDir("")
             outer_root.files.append(FSFile("pfs_image.dat", outer_root, chunks=chunks,
                                            size=size, compressed_size=csize, compress=True))
@@ -2030,6 +2117,9 @@ def main():
                         "CONTENT_ID.pkg in it (default: current directory)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="print progress messages")
+    parser.add_argument("-z", "--compress", action="store_true",
+                        help="compress the files, except executables; this also removes "
+                        "the padding of small files, which take 64 KiB each without it")
     parser.add_argument("project", metavar="PROJECT", type=str,
                         help="the GP4 project file")
     args = parser.parse_args()
@@ -2062,7 +2152,7 @@ def main():
             "using a slower built-in AES implementation.")
 
     try:
-        PkgBuilder(proj, log).build(output)
+        PkgBuilder(proj, log, args.compress).build(output)
     except BaseException as e:
         try:
             os.unlink(output)
