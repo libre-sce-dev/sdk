@@ -39,7 +39,8 @@ MAKE_SAMPLES=("hello_dynlib"
 	      "libc_sys_test"
 	      "libc_test")
 
-CMAKE_SAMPLES=("hello_cmake"
+CMAKE_SAMPLES=("heap_test"
+	       "hello_cmake"
 	      )
 
 MESON_SAMPLES=("hello_meson"
