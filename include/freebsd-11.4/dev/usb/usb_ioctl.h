@@ -143,6 +143,9 @@ struct usb_device_info {
 	char	udi_vendor[128];
 	char	udi_serial[64];
 	char	udi_release[8];
+#ifdef __PROSPERO__
+	uint8_t	udi_unknown[8];		/* added by the PS5 */
+#endif
 } USB_IOCTL_STRUCT_ALIGN(2);
 
 #define	USB_DEVICE_PORT_PATH_MAX 32
