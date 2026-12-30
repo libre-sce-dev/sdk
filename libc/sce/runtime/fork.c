@@ -22,18 +22,12 @@ along with this program; see the file COPYING. If not, see
 #include <sys/sysctl.h>
 #include <sys/user.h>
 
+#include "../malloc/heap.h"
+
 
 #define SYS_budget_set 571
 
 pid_t __sys_fork(void);
-
-// Of jemalloc; libthr calls these on FreeBSD.
-void _malloc_prefork(void);
-void _malloc_postfork(void);
-
-// See libc/sce/malloc/malloc_pages.c
-int __sce_malloc_prefork(void);
-void __sce_malloc_postfork(void);
 
 // Of libthr, which only static programs have. It calls _Fork().
 pid_t __thr_fork(void) __attribute__((weak));
@@ -44,6 +38,10 @@ pid_t __thr_fork(void) __attribute__((weak));
 // The PS5 crashes when a child process unmaps direct memory of its parent, which it
 // also does when it exits. So keep the child from getting any; if it uses that
 // memory, only the child crashes. sceKernelVirtualQuery() does not show all of it.
+//
+// The same goes for a read-only page that libSceSystemService shares with processes of
+// the system. The kernel does not tell what is shared, but memory of the program itself
+// has no more than two references.
 static int
 keep_direct_memory(void) {
   int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, getpid()};
@@ -69,7 +67,9 @@ keep_direct_memory(void) {
     if(kve->kve_structsize <= 0) {
       break;
     }
-    if(kve->kve_type == KVME_TYPE_DEVICE) {
+    if(kve->kve_type == KVME_TYPE_DEVICE ||
+       (kve->kve_type == KVME_TYPE_DEFAULT && kve->kve_protection == KVME_PROT_READ &&
+        kve->kve_ref_count > 2)) {
       error = minherit((void*)kve->kve_start, kve->kve_end - kve->kve_start,
                        INHERIT_NONE);
     }
@@ -94,19 +94,19 @@ pid_t
 _Fork(void) {
   pid_t pid;
 
-  if(__sce_malloc_prefork()) {
+  if(__sce_heap()->prefork_pages()) {
     return -1;
   }
 #ifdef __PROSPERO__
   if(keep_direct_memory()) {
-    __sce_malloc_postfork();
+    __sce_heap()->postfork_pages();
     return -1;
   }
 #endif
   if(!(pid=__sys_fork())) {
     syscall(SYS_budget_set, 0);
   }
-  __sce_malloc_postfork();
+  __sce_heap()->postfork_pages();
 
   return pid;
 }
@@ -121,10 +121,11 @@ fork(void) {
     return __thr_fork();
   }
 
-  _malloc_prefork();
+  // libthr does this on FreeBSD
+  __sce_heap()->prefork();
   pid = _Fork();
   err = errno;
-  _malloc_postfork();
+  __sce_heap()->postfork();
   errno = err;
 
   return pid;

@@ -14,14 +14,18 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-// Included before jemalloc.c, see the makefile. Renames three functions, which
-// sce/malloc/malloc.c calls.
+// Included before jemalloc.c, see the makefile. Renames the functions that
+// sce/malloc/malloc.c has in front of them.
 
 #include <sys/cdefs.h>
 
 #define malloc  __sce_je_malloc
 #define calloc  __sce_je_calloc
 #define realloc __sce_je_realloc
+#define free    __sce_je_free
+#define posix_memalign     __sce_je_posix_memalign
+#define aligned_alloc      __sce_je_aligned_alloc
+#define malloc_usable_size __sce_je_malloc_usable_size
 
 // Let it see the names above.
 #undef  __weak_reference

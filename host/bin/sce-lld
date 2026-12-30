@@ -62,4 +62,9 @@ FLAGS=(-m elf_x86_64_fbsd
        -z max-page-size=0x4000
        --default-script "${SYSROOT}/lib/${LDSCRIPT}")
 
+# Libraries use the heap of the main program, see libc/sce/malloc/malloc.c
+if [[ "${LDSCRIPT}" == "main.script" ]]; then
+    FLAGS+=(--export-dynamic-symbol=__sce_heap_v1)
+fi
+
 exec "${LLVM_BINDIR}/ld.lld" ${PIE} "${FLAGS[@]}" "$@" "-L${SYSROOT}/user/local/lib" "-L${SYSROOT}/lib"
