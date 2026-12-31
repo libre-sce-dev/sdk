@@ -196,11 +196,10 @@ def program_headers(elf):
 
 def linked_kind(elf):
     '''"executable", "prx" or "static" for what main.script, prx.script or static.script made, None for other files.'''
-    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF":
+    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF" or elf_header(elf).type not in (ET_EXEC, ET_DYN):
         return None
-    type_ = elf_header(elf).type
-    types = {p.type for p in program_headers(elf)} if type_ in (ET_EXEC, ET_DYN) else ()
-    if type_ == ET_EXEC:
+    types = {p.type for p in program_headers(elf)}
+    if elf_header(elf).type == ET_EXEC:
         return "static" if PT_SCE_PROCPARAM in types and PT_DYNAMIC not in types else None
     if PT_SCE_PROCPARAM in types:
         return "executable"
