@@ -549,7 +549,7 @@ class Gp4Project:
         self.volume_ts = text("volume_ts")
         self.content_id = package.get("content_id") or ""
         self.passcode = package.get("passcode") or ""
-        self.entitlement_key = package.get("entitlement_key")
+        self.entitlement_key = (package.get("entitlement_key") or "").replace(" ", "") or None
         self.c_date = package.get("c_date")
         if self.entitlement_key is None and self.volume_type in ("pkg_ps4_ac_data",
                                                                  "pkg_ps4_ac_nodata"):
@@ -624,8 +624,7 @@ def validate_project(proj):
         seen.add(targ)
     if dupes:
         fatal("PKG has duplicate filename(s): " + ", ".join(dupes))
-    if proj.entitlement_key is not None and not re.fullmatch(
-            "[0-9a-fA-F]{32}", proj.entitlement_key.replace(" ", "")):
+    if proj.entitlement_key is not None and not re.fullmatch("[0-9a-fA-F]{32}", proj.entitlement_key):
         fatal("Entitlement key must be 32 hex digits long.")
     if len(proj.content_id) != 36:
         fatal("PKG Content ID must be 36 characters long.")
