@@ -315,9 +315,6 @@ class XtsEncryptor:
         return bytes(out)
 
 
-
-
-
 def rsa2048_encrypt_key(modulus, data):
     '''RSA-2048 with PKCS#1 v1.5 type 2 padding, whose "random" bytes depend only on the key and the data.'''
     assert len(modulus) == 256 and len(data) == 32
@@ -1038,8 +1035,6 @@ class PfsBuilder:
             blocks -= sigs_per_block
             ib += 1 + ceil_div(blocks, sigs_per_block)
         return ib
-
-
 
     def calculate_data_block_layout(self):
         hdr_sig = self.inode_block_sig
@@ -1992,9 +1987,6 @@ def file_digests(f, offset, size, head_size):
         whole.update(buf)
         remaining -= len(buf)
     return head, whole.digest()
-
-
-
 
 
 ###############################################################################

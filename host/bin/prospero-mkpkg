@@ -1089,7 +1089,6 @@ class Plan:
             o = (table_off + (index // INODES_PER_BLOCK) * BLOCK
                  + (index % INODES_PER_BLOCK) * INODE_LEN)
             struct.pack_into("<HHIQQ", region, o, mode, nlink, flags, size, size)
-
             struct.pack_into("<Qiii", region, o + 0x60, logical_offset, db1, db2, db3)
 
         def dir_size(entry_bytes):
@@ -1330,7 +1329,6 @@ def _indirect_cover(blocks, first_table, what):
     level = 0
     while remaining > 0:
         if len(slots) >= OUTER_INDIRECT_SLOTS:
-
             raise ValueError(f"{what} of {blocks} blocks needs more indirect levels than "
                              "a dinode has")
         take = min(PER_INDIRECT ** (level + 1), remaining)
@@ -1678,7 +1676,6 @@ class Container:
                  imagedigs, game_digest, fih, outer_size, cnt_offset, seed, content_type,
                  content_flags):
         self.fih_digest = sha3(fih)
-
 
         # (id, flags, name) of each entry, and the key index of the encrypted ones
         self.rows = list(CNT_ENTRIES)
@@ -2135,8 +2132,6 @@ def store_zip(members, date):
 ###############################################################################
 # Building the PKG
 ###############################################################################
-
-
 
 
 class PkgBuilder:
