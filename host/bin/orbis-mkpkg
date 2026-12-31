@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import hmac
 import os
+import random
 import re
 import struct
 import sys
@@ -314,68 +315,21 @@ class XtsEncryptor:
         return bytes(out)
 
 
-class MersenneTwister:
-    '''MT19937 seeded with init_by_array(), as used by LibOrbisPkg.'''
 
-    N = 624
-    M = 397
-
-    def __init__(self, key):
-        n = self.N
-        mt = [0] * n
-        mt[0] = 19650218
-        for i in range(1, n):
-            mt[i] = (1812433253 * (mt[i - 1] ^ (mt[i - 1] >> 30)) + i) & 0xFFFFFFFF
-        i, j = 1, 0
-        for _ in range(max(n, len(key))):
-            mt[i] = ((mt[i] ^ (((mt[i - 1] ^ (mt[i - 1] >> 30)) * 1664525) & 0xFFFFFFFF))
-                     + key[j] + j) & 0xFFFFFFFF
-            i += 1
-            j += 1
-            if i >= n:
-                mt[0] = mt[n - 1]
-                i = 1
-            if j >= len(key):
-                j = 0
-        for _ in range(n - 1):
-            mt[i] = ((mt[i] ^ (((mt[i - 1] ^ (mt[i - 1] >> 30)) * 1566083941) & 0xFFFFFFFF))
-                     - i) & 0xFFFFFFFF
-            i += 1
-            if i >= n:
-                mt[0] = mt[n - 1]
-                i = 1
-        mt[0] = 0x80000000
-        self.mt = mt
-        self.index = n
-
-    def next_u32(self):
-        mt = self.mt
-        n, m = self.N, self.M
-        if self.index >= n:
-            for k in range(n):
-                y = (mt[k] & 0x80000000) | (mt[(k + 1) % n] & 0x7FFFFFFF)
-                mt[k] = mt[(k + m) % n] ^ (y >> 1) ^ (0x9908B0DF if y & 1 else 0)
-            self.index = 0
-        y = mt[self.index]
-        self.index += 1
-        y ^= y >> 11
-        y ^= (y << 7) & 0x9D2C5680
-        y ^= (y << 15) & 0xEFC60000
-        y ^= y >> 18
-        return y & 0xFFFFFFFF
 
 
 def rsa2048_encrypt_key(modulus, data):
     '''RSA-2048 with PKCS#1 v1.5 type 2 padding, whose "random" bytes depend only on the key and the data.'''
     assert len(modulus) == 256 and len(data) == 32
     seed = sha256(sha256(modulus + data))
-    mt = MersenneTwister(list(struct.unpack(">8I", seed)))
+    # Python seeds MT19937 with init_by_array() like LibOrbisPkg, with the low word first
+    mt = random.Random(sum(word << 32 * i for i, word in enumerate(struct.unpack(">8I", seed))))
     padded = bytearray(256)
     padded[1] = 2
     padded[224:256] = data
     k = 2
     while k < 223:
-        rnd = sha256(struct.pack(">12I", *(mt.next_u32() for _ in range(12))))
+        rnd = sha256(struct.pack(">12I", *(mt.getrandbits(32) for _ in range(12))))
         for r in rnd:
             if k >= 223:
                 break
@@ -532,11 +486,8 @@ class ParamSfo:
             sfo.values.append(SfoValue(name, fmt, value, max_len))
         return sfo
 
-    def _sort(self):
-        self.values.sort(key=lambda v: collation_key(v.name))
-
     def serialize(self):
-        self._sort()
+        self.values.sort(key=lambda v: collation_key(v.name))
         key_table = 0x14 + 0x10 * len(self.values)
         key_size = sum(len(v.name) + 1 for v in self.values)
         data_table = align(key_table + key_size, 4)
@@ -673,6 +624,9 @@ def validate_project(proj):
         seen.add(targ)
     if dupes:
         fatal("PKG has duplicate filename(s): " + ", ".join(dupes))
+    if proj.entitlement_key is not None and not re.fullmatch(
+            "[0-9a-fA-F]{32}", proj.entitlement_key.replace(" ", "")):
+        fatal("Entitlement key must be 32 hex digits long.")
     if len(proj.content_id) != 36:
         fatal("PKG Content ID must be 36 characters long.")
     if not re.match(r"^[A-Z]{2}[0-9]{4}-[A-Z]{4}[0-9]{5}_00-[A-Z0-9]{16}$", proj.content_id):
@@ -928,16 +882,10 @@ class FSFile(FSNode):
             return f.read(4) in (b"\x4f\x15\x3d\x1d", b"\x7fELF")
 
 
-def is_entry_file(node, root):
-    '''True if `node` is sce_sys/<name> where <name> is stored as a PKG entry.'''
-    name = node.name
-    parent = node.parent
-    while parent is not None and parent is not root:
-        if parent.parent is root and parent.name == "sce_sys":
-            return name in ENTRY_NAME_TO_ID
-        name = parent.name + "/" + name
-        parent = parent.parent
-    return False
+def entry_name(file):
+    '''The name that a file in sce_sys has as a PKG entry, or None if it is not stored as one.'''
+    folder, _, name = file.full_path().partition("/sce_sys/")
+    return name if not folder and name in ENTRY_NAME_TO_ID else None
 
 
 class PfsBuilder:
@@ -966,7 +914,7 @@ class PfsBuilder:
                                      INODE_FLAG_READONLY, file_time)
 
         self.all_dirs = root.all_dirs()
-        self.all_files = [f for f in root.all_files() if not is_entry_file(f, root)]
+        self.all_files = [f for f in root.all_files() if not entry_name(f)]
         self.all_nodes = (sorted(self.all_dirs, key=lambda d: collation_key(d.full_path()))
                           + self.all_files)
         hashes = [path_hash(n.full_path()) for n in self.all_nodes]
@@ -1092,8 +1040,7 @@ class PfsBuilder:
             ib += 1 + ceil_div(blocks, sigs_per_block)
         return ib
 
-    def node_size(self, n):
-        return n.size
+
 
     def calculate_data_block_layout(self):
         hdr_sig = self.inode_block_sig
@@ -1140,11 +1087,11 @@ class PfsBuilder:
         nd += 1
 
         ib_start = nd
-        nd += sum(self.indirect_blocks(self.node_size(n)) for n in self.all_nodes)
+        nd += sum(self.indirect_blocks(n.size) for n in self.all_nodes)
 
         spb = BLOCK_SIZE // SIG_SIZE
         for n in self.all_nodes:
-            size = self.node_size(n)
+            size = n.size
             blocks = ceil_div(size, BLOCK_SIZE)
             ino = n.ino
             ino.db[0] = nd
@@ -1209,7 +1156,7 @@ class PfsBuilder:
             place(self.cr_ino, self.cr)
 
         for n in self.all_nodes:
-            size = self.node_size(n)
+            size = n.size
             blocks = ceil_div(size, BLOCK_SIZE)
             ino = n.ino
             ino.db[0] = nd
@@ -1458,8 +1405,7 @@ def _entry_names():
     return names
 
 
-ENTRY_ID_TO_NAME = _entry_names()
-ENTRY_NAME_TO_ID = {v: k for k, v in ENTRY_ID_TO_NAME.items()}
+ENTRY_NAME_TO_ID = {name: id for id, name in _entry_names().items()}
 
 CONTENT_TYPE_GD = 0x1A
 CONTENT_TYPE_AC = 0x1B
@@ -1500,7 +1446,7 @@ def license_dat_data(content_id, content_type, entitlement_key):
     secret_iv = secret_iv_src[:16]
     secret = bytearray(144)
     secret[0:16] = secret_iv_src[16:32]
-    if entitlement_key is not None and len(entitlement_key) == 16:
+    if entitlement_key is not None:
         secret[0x70:0x80] = entitlement_key
     secret = aes128_cbc_encrypt(RIF_DEBUG_KEY, secret_iv, bytes(secret))
     sku_flag = 3 if content_type == CONTENT_TYPE_GD else 0
@@ -1601,74 +1547,57 @@ ENTRY_FLAGS2 = {
     ENTRY_LICENSE_INFO: 2 << 12,
 }
 
-GENERAL_DIGEST_CONTENT = 1 << 1
-GENERAL_DIGEST_GAME = 1 << 2
-GENERAL_DIGEST_HEADER = 1 << 3
-GENERAL_DIGEST_SYSTEM = 1 << 4
-GENERAL_DIGEST_MAJOR_PARAM = 1 << 5
-GENERAL_DIGEST_PARAM = 1 << 6
+BODY_OFFSET = 0x2000
+BODY_ALIGN = 0x80000
+SC_ENTRY_COUNT = 6
+GENERAL_DIGESTS_SIZE = 0x180
 
 
 class PkgHeader:
-    def __init__(self):
-        self.flags = 1
-        self.entry_count = 6
-        self.sc_entry_count = 6
-        self.entry_count_2 = 6
-        self.entry_table_offset = 0x2A80
-        self.main_ent_data_size = 0xD00
-        self.body_offset = 0x2000
-        self.body_size = 0x7E000
-        self.content_id = ""
-        self.drm_type = DRM_TYPE_PS4
-        self.content_type = 0
-        self.content_flags = 0
+    def __init__(self, content_id, content_type):
+        self.content_id = content_id
+        self.content_type = content_type
+        self.content_flags = CONTENT_FLAG_UNK_X8000000 | (
+            CONTENT_FLAG_GD_AC if content_type != CONTENT_TYPE_AL else 0)
+        self.entry_count = 0
+        self.main_ent_data_size = 0
+        self.body_size = 0
         self.promote_size = 0
-        self.version_date = 0x20161020
-        self.version_hash = 0x1738551
-        self.iro_tag = 0
-        self.ekc_version = 1
         self.sc_entries1_hash = bytes(32)
         self.sc_entries2_hash = bytes(32)
         self.digest_table_hash = bytes(32)
         self.body_digest = bytes(32)
-        self.unk_0x400 = 1
+
+        # Zero in a package without a PFS image
         self.pfs_image_count = 0
         self.pfs_flags = 0
         self.pfs_image_offset = 0
         self.pfs_image_size = 0
-        self.mount_image_offset = 0
-        self.mount_image_size = 0
         self.package_size = 0
         self.pfs_signed_size = 0
         self.pfs_cache_size = 0
         self.pfs_image_digest = bytes(32)
         self.pfs_signed_digest = bytes(32)
-        self.pfs_split_size_nth_0 = 0
-        self.pfs_split_size_nth_1 = 0
 
     def to_bytes(self):
         out = bytearray(0x490)
-        struct.pack_into(">4sIIIIHHIIQQ", out, 0, b"\x7fCNT", self.flags, 0, 0xF,
-                         self.entry_count, self.sc_entry_count, self.entry_count_2,
-                         self.entry_table_offset, self.main_ent_data_size, self.body_offset,
-                         self.body_size)
+        struct.pack_into(">4sIIIIHHIIQQ", out, 0, b"\x7fCNT", 1, 0, 0xF, self.entry_count,
+                         SC_ENTRY_COUNT, self.entry_count, 0x2A80, self.main_ent_data_size,
+                         BODY_OFFSET, self.body_size)
         out[0x40:0x40 + len(self.content_id)] = self.content_id.encode("ascii")
-        struct.pack_into(">IIIIIIIIIIII", out, 0x70, self.drm_type, self.content_type,
-                         self.content_flags, self.promote_size, self.version_date,
-                         self.version_hash, 0, 0, 0, 0, self.iro_tag, self.ekc_version)
+        struct.pack_into(">6I", out, 0x70, DRM_TYPE_PS4, self.content_type, self.content_flags,
+                         self.promote_size, 0x20161020, 0x1738551)  # version date and hash
+        struct.pack_into(">I", out, 0x9C, 1)  # EKC version
         out[0x100:0x120] = self.sc_entries1_hash
         out[0x120:0x140] = self.sc_entries2_hash
         out[0x140:0x160] = self.digest_table_hash
         out[0x160:0x180] = self.body_digest
-        struct.pack_into(">IIQQQQQQII", out, 0x400, self.unk_0x400, self.pfs_image_count,
-                         self.pfs_flags, self.pfs_image_offset, self.pfs_image_size,
-                         self.mount_image_offset, self.mount_image_size, self.package_size,
-                         self.pfs_signed_size, self.pfs_cache_size)
+        struct.pack_into(">IIQQQQQQII", out, 0x400, 1, self.pfs_image_count, self.pfs_flags,
+                         self.pfs_image_offset, self.pfs_image_size,
+                         0, self.package_size,  # the mount image is the whole package
+                         self.package_size, self.pfs_signed_size, self.pfs_cache_size)
         out[0x440:0x460] = self.pfs_image_digest
         out[0x460:0x480] = self.pfs_signed_digest
-        struct.pack_into(">QQ", out, 0x480, self.pfs_split_size_nth_0,
-                         self.pfs_split_size_nth_1)
         return bytes(out)
 
 
@@ -1693,7 +1622,7 @@ class PkgBuilder:
                              "pkg_ps4_ac_nodata": CONTENT_TYPE_AL}[proj.volume_type]
         self.entitlement_key = None
         if proj.entitlement_key is not None:
-            self.entitlement_key = from_hex_compact(proj.entitlement_key)
+            self.entitlement_key = bytes.fromhex(proj.entitlement_key)
         self.ekpfs = compute_key(self.content_id, self.passcode, 1)
         self.file_time = proj.timestamp()
         self.root = self.build_tree()
@@ -1774,7 +1703,7 @@ class PkgBuilder:
         self.layout_pkg(pfs_size)
 
         hdr = self.header
-        total = hdr.body_offset + hdr.body_size + hdr.pfs_image_size
+        total = BODY_OFFSET + hdr.body_size + hdr.pfs_image_size
         with open(output, "w+b") as f:
             f.truncate(total)
             if has_pfs:
@@ -1785,37 +1714,59 @@ class PkgBuilder:
             self.finish_pkg(f)
 
     def layout_pkg(self, pfs_size):
-        hdr = self.header = PkgHeader()
-        hdr.content_id = self.content_id
-        hdr.content_type = self.content_type
-        hdr.content_flags = CONTENT_FLAG_UNK_X8000000 | (
-            CONTENT_FLAG_GD_AC if self.content_type != CONTENT_TYPE_AL else 0)
+        '''Make the header, and the entries with their places in the body.'''
+        self.sfo = self.make_sfo(pfs_size)
+        self.sfo_bytes = self.sfo.serialize()
+        self.entry_list = self.make_entries()
+        ent = self.entries = {e.id: e for e in self.entry_list}
+        count = len(self.entry_list)
+        ent[ENTRY_METAS].data = ent[ENTRY_DIGESTS].data = bytes(32 * count)
+        body_end = self.place_entries(self.make_name_table(), pfs_size)
+
+        hdr = self.header = PkgHeader(self.content_id, self.content_type)
+        hdr.entry_count = count
+        hdr.body_size = body_end - BODY_OFFSET
+        hdr.main_ent_data_size = sum(ent[i].length for i in (
+            ENTRY_ENTRY_KEYS, ENTRY_IMAGE_KEY, ENTRY_GENERAL_DIGESTS, ENTRY_METAS, ENTRY_DIGESTS))
         if self.content_type != CONTENT_TYPE_AL:
             hdr.pfs_image_count = 1
             hdr.pfs_flags = 0x80000000000003CC
-            hdr.pfs_image_offset = 0x80000
+            hdr.pfs_image_offset = body_end
             hdr.pfs_image_size = pfs_size
-            hdr.package_size = 0x80000 + pfs_size
+            hdr.package_size = body_end + pfs_size
             hdr.pfs_signed_size = 0x10000
             hdr.pfs_cache_size = 0xD0000
+        if self.content_type == CONTENT_TYPE_GD:
+            sha = ent[ENTRY_PLAYGO_CHUNK_SHA]
+            sha.data = bytearray(4 * (hdr.package_size // PLAYGO_CHUNK_SIZE))
+            if len(sha.data) > sha.meta.data_size:
+                raise ValueError("internal error: playgo-chunk.sha was not allocated "
+                                 "enough space")
+            sha.meta.data_size = len(sha.data)
+            ent[ENTRY_PLAYGO_CHUNK_DAT].data = playgo_chunk_dat(
+                self.content_id, hdr.package_size, self.inner.size)
+            hdr.promote_size = body_end
 
+    def make_sfo(self, pfs_size):
+        '''The project's param.sfo, with the values that the packaging tool adds.'''
         sfo_file = self.root.get_file("sce_sys/param.sfo")
         if sfo_file is None:
             raise ValueError("Missing param.sfo!")
-        sfo = self.sfo = ParamSfo.parse(sfo_file.read_all())
+        sfo = ParamSfo.parse(sfo_file.read_all())
         info = self.creation_info()
         if self.content_type != CONTENT_TYPE_AL:
-            info += (f",img0_l0_size={(hdr.package_size + 0xFFFFF) // (1024 * 1024)}"
+            info += (f",img0_l0_size={ceil_div(BODY_ALIGN + pfs_size, 1024 * 1024)}"
                      ",img0_l1_size=0,img0_sc_ksize=512,img0_pc_ksize=832")
         sfo["PUBTOOLINFO"] = SfoValue("PUBTOOLINFO", SFO_UTF8, info, 0x200)
         sfo["PUBTOOLVER"] = SfoValue("PUBTOOLVER", SFO_INTEGER, 0x02890000)
-        self.sfo_bytes = sfo.serialize()
+        return sfo
 
-        ent = self.entries = {}
+    def make_entries(self):
+        '''The entries in the order of their data. What is not known yet is filled in later.'''
         entries = [
             Entry(ENTRY_ENTRY_KEYS, data=entry_keys_data(self.content_id, self.passcode)),
             Entry(ENTRY_IMAGE_KEY, data=rsa2048_encrypt_key(FAKE_KEYSET_MODULUS, self.ekpfs)),
-            Entry(ENTRY_GENERAL_DIGESTS, length=0x180),
+            Entry(ENTRY_GENERAL_DIGESTS, length=GENERAL_DIGESTS_SIZE),
             Entry(ENTRY_METAS),
             Entry(ENTRY_DIGESTS),
             Entry(ENTRY_ENTRY_NAMES),
@@ -1826,89 +1777,51 @@ class PkgBuilder:
                 Entry(ENTRY_PLAYGO_CHUNK_SHA, "playgo-chunk.sha"),
                 Entry(ENTRY_PLAYGO_MANIFEST_XML, "playgo-manifest.xml", PLAYGO_MANIFEST),
             ]
+        license_args = self.content_id, self.content_type, self.entitlement_key
         entries += [
-            Entry(ENTRY_LICENSE_DAT, data=license_dat_data(self.content_id, self.content_type,
-                                                           self.entitlement_key)),
-            Entry(ENTRY_LICENSE_INFO, data=license_info_data(self.content_id,
-                                                             self.content_type,
-                                                             self.entitlement_key)),
+            Entry(ENTRY_LICENSE_DAT, data=license_dat_data(*license_args)),
+            Entry(ENTRY_LICENSE_INFO, data=license_info_data(*license_args)),
             Entry(ENTRY_PARAM_SFO, "param.sfo", self.sfo_bytes),
             Entry(ENTRY_PSRESERVED_DAT, data=bytes(0x2000)),
         ]
-        sce_sys = self.root.get_dir("sce_sys")
-        for f in sce_sys.all_files():
-            name = f.name
-            parent = f.parent
-            while parent is not None and parent is not self.root and parent.name != "sce_sys":
-                name = parent.name + "/" + name
-                parent = parent.parent
-            if name not in ENTRY_NAME_TO_ID or name == "param.sfo":
-                continue
-            eid = ENTRY_NAME_TO_ID[name]
-            entries.append(Entry(eid, ENTRY_ID_TO_NAME[eid], file=f, length=f.size))
-        for e in entries:
-            ent[e.id] = e
-        self.entry_list = entries
-        ent[ENTRY_DIGESTS].data = bytes(32 * len(entries))
+        for f in self.root.get_dir("sce_sys").all_files():
+            name = entry_name(f)
+            if name and name != "param.sfo":
+                entries.append(Entry(ENTRY_NAME_TO_ID[name], name, file=f, length=f.size))
+        return entries
 
-        # Name table, in sorted order
-        names = [""]
-        name_offsets = {"": 0}
-        length = 1
-        for e in sorted(entries, key=lambda e: collation_key(e.name)):
-            if e.name and e.name not in name_offsets:
-                names.append(e.name)
-                name_offsets[e.name] = length
-                length += len(e.name) + 1
-        ent[ENTRY_ENTRY_NAMES].data = b"".join(n.encode("ascii") + b"\0" for n in names)
+    def make_name_table(self):
+        '''Fill in the table of entry names, and return the offset of each name in it.'''
+        table = bytearray(1)
+        offsets = {None: 0}
+        for name in sorted({e.name for e in self.entry_list if e.name}, key=collation_key):
+            offsets[name] = len(table)
+            table += name.encode("ascii") + b"\0"
+        self.entries[ENTRY_ENTRY_NAMES].data = bytes(table)
+        return offsets
 
-        # Entry table
-        metas = []
-        data_offset = hdr.body_offset
-        for e in entries:
-            m = Meta(e.id, name_offsets[e.name] if e.name else 0, ENTRY_FLAGS1.get(e.id, 0),
-                     ENTRY_FLAGS2.get(e.id, 0), data_offset, 0)
-            metas.append(m)
-            if e.id == ENTRY_METAS:
-                m.data_size = len(entries) * 32
-            elif e.id == ENTRY_PLAYGO_CHUNK_SHA:
-                # Estimate the PKG size, as LibOrbisPkg does
-                def cur_len(x):
-                    if x.id == ENTRY_METAS:
-                        return len(metas) * 32
-                    if x.id == ENTRY_PLAYGO_CHUNK_SHA:
-                        return 0
-                    return x.length
-                pkg_size = align(hdr.body_offset + sum(align(cur_len(x), 16) for x in entries),
-                                 0x80000) + pfs_size
-                pkg_size += ((pkg_size + 16) // 0x10000) * 4
-                m.data_size = (pkg_size // 0x10000) * 4
-            else:
-                m.data_size = e.length
-            data_offset = align(data_offset + m.data_size, 16)
-            e.meta = m
-        body_size = data_offset - hdr.body_offset
-        metas.sort(key=lambda m: m.id)
-        self.metas = metas
-        hdr.entry_count = len(entries)
-        hdr.entry_count_2 = len(entries)
-        hdr.body_size = align(hdr.body_offset + body_size, 0x80000) - hdr.body_offset
-        hdr.main_ent_data_size = (ent[ENTRY_ENTRY_KEYS].length + ent[ENTRY_IMAGE_KEY].length
-                                  + 0x180 + len(entries) * 32 + len(entries) * 32)
-        if self.content_type != CONTENT_TYPE_AL:
-            hdr.pfs_image_offset = hdr.body_offset + hdr.body_size
-            hdr.package_size = hdr.mount_image_size = (hdr.body_size + hdr.body_offset
-                                                       + hdr.pfs_image_size)
-        if self.content_type == CONTENT_TYPE_GD:
-            sha = ent[ENTRY_PLAYGO_CHUNK_SHA]
-            sha.data = bytearray(4 * (hdr.package_size // PLAYGO_CHUNK_SIZE))
-            if len(sha.data) > sha.meta.data_size:
-                raise ValueError("internal error: playgo-chunk.sha was not allocated "
-                                 "enough space")
-            sha.meta.data_size = len(sha.data)
-            ent[ENTRY_PLAYGO_CHUNK_DAT].data = playgo_chunk_dat(
-                self.content_id, hdr.package_size, self.inner.size)
-            hdr.promote_size = hdr.body_size + hdr.body_offset
+    def place_entries(self, name_offsets, pfs_size):
+        '''Make the table row of each entry, and return the end of the body.'''
+        self.metas = []
+        offset = BODY_OFFSET
+        for e in self.entry_list:
+            size = e.length
+            if e.id == ENTRY_PLAYGO_CHUNK_SHA:
+                size = self.estimate_chunk_sha_size(len(self.metas) + 1, pfs_size)
+            e.meta = Meta(e.id, name_offsets[e.name], ENTRY_FLAGS1.get(e.id, 0),
+                          ENTRY_FLAGS2.get(e.id, 0), offset, size)
+            self.metas.append(e.meta)
+            offset = align(offset + size, 16)
+        self.metas.sort(key=lambda m: m.id)
+        return align(offset, BODY_ALIGN)
+
+    def estimate_chunk_sha_size(self, meta_count, pfs_size):
+        '''The size of playgo-chunk.sha for an estimated PKG size, as LibOrbisPkg does it.'''
+        body_size = meta_count * 32 + sum(align(e.length, 16) for e in self.entry_list
+                                          if e.id != ENTRY_METAS)
+        pkg_size = align(BODY_OFFSET + body_size, BODY_ALIGN) + pfs_size
+        pkg_size += ((pkg_size + 16) // 0x10000) * 4
+        return (pkg_size // 0x10000) * 4
 
     def write_outer_pfs(self, f, pfs_offset):
         '''Writes, signs and encrypts the outer PFS image, and hashes PlayGo chunks.'''
@@ -1991,29 +1904,26 @@ class PkgBuilder:
         major_digest = sha256(major.encode("ascii", "replace"))
 
         content = bytearray(self.content_id.encode("ascii")[:36].ljust(48, b"\0"))
-        content += struct.pack(">ii", hdr.drm_type, hdr.content_type)
-        if hdr.content_type in (CONTENT_TYPE_AC, CONTENT_TYPE_GD) or \
-           hdr.content_flags & CONTENT_FLAG_GD_AC:
+        content += struct.pack(">ii", DRM_TYPE_PS4, hdr.content_type)
+        has_pfs = hdr.content_type != CONTENT_TYPE_AL
+        if has_pfs:
             content += hdr.pfs_image_digest
         content += major_digest
 
         raw = hdr.to_bytes()
-        digests = {
-            GENERAL_DIGEST_HEADER: sha256(raw[0:64], raw[0x400:0x480]),
-            GENERAL_DIGEST_CONTENT: sha256(bytes(content)),
-            GENERAL_DIGEST_MAJOR_PARAM: major_digest,
-            GENERAL_DIGEST_PARAM: sha256(self.sfo_bytes),
-        }
-        if hdr.content_type != CONTENT_TYPE_AL:
-            digests[GENERAL_DIGEST_GAME] = hdr.pfs_image_digest
-
-        out = bytearray(0x180)
+        digests = (
+            sha256(bytes(content)),
+            hdr.pfs_image_digest if has_pfs else None,
+            sha256(raw[0:64], raw[0x400:0x480]),
+            None,  # of the system files
+            major_digest,
+            sha256(self.sfo_bytes),
+        )
+        out = bytearray(GENERAL_DIGESTS_SIZE)
         struct.pack_into(">HH", out, 0, 0xD256, 0x100)
-        struct.pack_into(">i", out, 28, sum(digests))
-        for i, flag in enumerate((GENERAL_DIGEST_CONTENT, GENERAL_DIGEST_GAME,
-                                  GENERAL_DIGEST_HEADER, GENERAL_DIGEST_SYSTEM,
-                                  GENERAL_DIGEST_MAJOR_PARAM, GENERAL_DIGEST_PARAM)):
-            out[32 + 32 * i:64 + 32 * i] = digests.get(flag, bytes(32))
+        struct.pack_into(">i", out, 28, sum(2 << i for i, digest in enumerate(digests) if digest))
+        for i, digest in enumerate(digests):
+            out[32 + 32 * i:64 + 32 * i] = digest or bytes(32)
         return bytes(out)
 
     def finish_pkg(self, f):
@@ -2023,7 +1933,7 @@ class PkgBuilder:
         ent[ENTRY_METAS].data = b"".join(m.to_bytes() for m in self.metas)
 
         # Body
-        body = bytearray(hdr.body_offset + hdr.body_size)
+        body = bytearray(BODY_OFFSET + hdr.body_size)
         for e in self.entry_list:
             m = e.meta
             data = e.file.read_all() if e.file is not None else bytes(e.data)
@@ -2042,7 +1952,7 @@ class PkgBuilder:
             h = sha256(bytes(body[m.data_offset:m.data_offset + m.data_size]))
             pos = digests_meta.data_offset + 32 * i
             body[pos:pos + 32] = h
-        hdr.body_digest = sha256(bytes(body[hdr.body_offset:]))
+        hdr.body_digest = sha256(bytes(body[BODY_OFFSET:]))
         dm = digests_meta
         hdr.digest_table_hash = sha256(bytes(body[dm.data_offset:dm.data_offset + dm.data_size]))
 
@@ -2056,7 +1966,7 @@ class PkgBuilder:
             raise ValueError("internal error: main_ent_data_size mismatch")
         hdr.sc_entries1_hash = sha256(sc1)
         hdr.sc_entries2_hash = sha256(b"".join(
-            entry_bytes(e, hdr.sc_entry_count * 0x20 if e == ENTRY_METAS else None)
+            entry_bytes(e, SC_ENTRY_COUNT * 0x20 if e == ENTRY_METAS else None)
             for e in sc))
 
         raw = hdr.to_bytes()
@@ -2085,25 +1995,7 @@ def file_digests(f, offset, size, head_size):
     return head, whole.digest()
 
 
-def from_hex_compact(text):
-    '''Hex string to bytes, skipping non-hex characters like LibOrbisPkg.'''
-    out = bytearray()
-    key = text.replace(" ", "")
-    x = 0
-    while x < len(key) - 1:
-        result = 0
-        for _ in range(2):
-            result = (result << 4) & 0xFF
-            c = key[x]
-            x += 1
-            if "0" <= c <= "9":
-                result |= ord(c) - ord("0")
-            elif "a" <= c <= "f":
-                result |= ord(c) - ord("a") + 10
-            elif "A" <= c <= "F":
-                result |= ord(c) - ord("A") + 10
-        out.append(result)
-    return bytes(out)
+
 
 
 ###############################################################################

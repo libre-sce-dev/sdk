@@ -35,6 +35,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 import zlib
+from collections import namedtuple
+from xml.sax.saxutils import escape
 
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -526,33 +528,19 @@ def _rotr(x, n):
     return ((x >> n) | (x << (64 - n))) & U64
 
 
+def _flt_round(a, b, c):
+    x = _rotr(_rotl(c ^ b, 5) ^ a, 11)
+    y = _rotl(_rotl(c ^ a, 17) ^ b, 11)
+    z = _rotr(_rotl(b ^ a, 1) ^ c, 5)
+    return (~y & z) ^ x ^ FLT_ROUND_CONST, (~z & x) ^ y, (~x & y) ^ z
+
+
 def flt_hash_bytes(data):
-    s0 = FLT_SEED0
-    s1 = _rotl(FLT_SEED0, 11)
-    s2 = _rotl(FLT_SEED0, 23)
-    tail = 0
-    if data:
-        words = (len(data) - 1) >> 3
-        a0, a1, a2 = s0, s1, s2
-        off = 0
-        for _ in range(words):
-            a0 ^= int.from_bytes(data[off:off + 8], "little")
-            off += 8
-            t18 = _rotr(_rotl(a2 ^ a1, 5) ^ a0, 11)
-            t12 = _rotl(_rotl(a2 ^ a0, 17) ^ a1, 11)
-            a2 = _rotr(_rotl(a1 ^ a0, 1) ^ a2, 5)
-            a0 = ((~t12 & U64) & a2) ^ t18 ^ FLT_ROUND_CONST
-            a1 = ((~a2 & U64) & t18) ^ t12
-            a2 ^= (~t18 & U64) & t12
-        s0, s1, s2 = a0, a1, a2
-        tail = int.from_bytes(data[off:], "little")
-    u16 = s1
-    u11 = s2
-    u6 = tail ^ s0 ^ FLT_SEED1
-    u17 = _rotl(u11 ^ u16, 5) ^ u6
-    u18 = _rotl(u11 ^ u6, 17) ^ u16
-    u11 = _rotl(u16 ^ u6, 1) ^ u11
-    return ((~_rotl(u18, 11) & U64) & _rotr(u11, 5)) ^ _rotr(u17, 11) ^ FLT_ROUND_CONST
+    a, b, c = FLT_SEED0, _rotl(FLT_SEED0, 11), _rotl(FLT_SEED0, 23)
+    last = max(len(data) - 1, 0) // 8 * 8  # the last 1 to 8 bytes also take the second seed
+    for at in range(0, last, 8):
+        a, b, c = _flt_round(a ^ int.from_bytes(data[at:at + 8], "little"), b, c)
+    return _flt_round(a ^ int.from_bytes(data[last:], "little") ^ FLT_SEED1, b, c)[0]
 
 
 def ascii_upper(s):
@@ -882,22 +870,23 @@ def dirents_bytes(dirents):
     return bytes(out)
 
 
+def parent_path(path):
+    return path.rpartition("/")[0]
+
+
 class PlannedFile:
     def __init__(self, path, size, generated=False):
         self.path = path
+        self.name = path.rsplit("/", 1)[-1]
         self.size = size
+        self.parent = None  # its PlannedDir
         self.inode = 0
         self.afid = 0
         self.logical_offset = 0
-        self.parent_inode = 0
         self.dirent_offset = -1
         self.sce_sys = path.startswith("sce_sys/")
         self.generated = generated
         self.module = False
-
-    @property
-    def name(self):
-        return self.path.rsplit("/", 1)[-1]
 
     @property
     def mode(self):
@@ -913,11 +902,10 @@ class PlannedDir:
     def __init__(self, path, parent):
         self.path = path
         self.name = path.rsplit("/", 1)[-1] if path else "uroot"
-        self.parent = parent  # index into the creation-ordered list
+        self.parent = parent  # its PlannedDir, None for the root
         self.subdirs = []
         self.files = []
         self.inode = 0
-        self.parent_inode = -1
         self.dirent_offset = -1
         self.nlink = 1
         self.dirents = []
@@ -925,6 +913,61 @@ class PlannedDir:
     @property
     def sce_sys(self):
         return self.path == "sce_sys" or self.path.startswith("sce_sys/")
+
+    def pre_order(self):
+        '''This directory, then those in it.'''
+        yield self
+        for d in self.subdirs:
+            yield from d.pre_order()
+
+    def post_order(self):
+        '''The directories in this one, then itself.'''
+        for d in self.subdirs:
+            yield from d.post_order()
+        yield self
+
+    def set_dirents(self):
+        '''Make the directory entries, once all inode numbers are known.'''
+        parent = self.parent or self
+        self.dirents = [(".", self.inode, DIRENT_DOT), ("..", parent.inode, DIRENT_DOTDOT)]
+        self.dirents += [(d.name, d.inode, DIRENT_DIR) for d in self.subdirs]
+        self.dirents += [(f.name, f.inode, DIRENT_FILE) for f in self.files]
+        extents = dirent_extents(name for name, _, _ in self.dirents)
+        for member, (at, _) in zip(self.subdirs + self.files, extents[2:]):
+            member.dirent_offset = at
+        self.nlink = 2 + len(self.subdirs) + (1 if self.parent is None else 0)
+
+
+def check_letter_case(paths):
+    by_case = {}
+    for path in paths:
+        while path:
+            other = by_case.setdefault(ascii_upper(path), path)
+            if other != path:
+                raise ValueError(f"{other!r} and {path!r} differ only by letter case, "
+                                 "which the image cannot tell apart")
+            path = parent_path(path)
+
+
+def directory_tree(files, empty_dirs):
+    '''The root directory, with all files and directories in it, sorted by name.'''
+    dirs = {"": PlannedDir("", None)}
+
+    def get_dir(path):
+        if path not in dirs:
+            parent = get_dir(parent_path(path))
+            dirs[path] = PlannedDir(path, parent)
+            parent.subdirs.append(dirs[path])
+        return dirs[path]
+
+    for f in sorted(files, key=lambda f: f.path.encode("utf-8")):
+        f.parent = get_dir(parent_path(f.path))
+        f.parent.files.append(f)
+    for path in empty_dirs:
+        get_dir(path)
+    for d in dirs.values():
+        d.subdirs.sort(key=lambda d: d.name.encode("utf-8"))
+    return dirs[""]
 
 
 class Plan:
@@ -934,146 +977,53 @@ class Plan:
         files = [PlannedFile(path, size) for path, size in source_files]
         if not any(f.path == KEYSTONE for f in files):
             files.append(PlannedFile(KEYSTONE, KEYSTONE_LEN, generated=True))
-        files.sort(key=lambda f: f.path.encode("utf-8"))
-
-        by_case = {}
-        for path in [f.path for f in files] + [d.strip("/") for d in empty_dirs]:
-            prefix = path
-            while True:
-                other = by_case.setdefault(ascii_upper(prefix), prefix)
-                if other != prefix:
-                    raise ValueError(f"{other!r} and {prefix!r} differ only by letter case, "
-                                     "which the image cannot tell apart")
-                if "/" not in prefix:
-                    break
-                prefix = prefix.rsplit("/", 1)[0]
-
-        # Directories, in creation order
-        dirs = [PlannedDir("", None)]
-        index = {"": 0}
-
-        def ensure_dir(path):
-            if path in index:
-                return index[path]
-            parent = ensure_dir(path.rsplit("/", 1)[0] if "/" in path else "")
-            index[path] = i = len(dirs)
-            dirs.append(PlannedDir(path, parent))
-            dirs[parent].subdirs.append(i)
-            return i
-
-        for fi, f in enumerate(files):
-            parent = f.path.rsplit("/", 1)[0] if "/" in f.path else ""
-            dirs[ensure_dir(parent)].files.append(fi)
-        for path in empty_dirs:
-            if path.strip("/"):
-                ensure_dir(path.strip("/"))
-        for d in dirs:
-            d.subdirs.sort(key=lambda i: dirs[i].name.encode("utf-8"))
-            d.files.sort(key=lambda i: files[i].path.encode("utf-8"))
-
-        dirs_pre = []
-        dirs_post = []
-
-        def walk(i):
-            dirs_pre.append(i)
-            for sub in dirs[i].subdirs:
-                walk(sub)
-            dirs_post.append(i)
-
-        walk(0)
+        check_letter_case(sorted(f.path for f in files) + empty_dirs)
 
         # Directories take inodes in pre-order, files after them in post-order
-        nxt = FIRST_DIR_INODE
-        for d in dirs_pre:
-            dirs[d].inode = nxt
-            nxt += 1
-        file_order = []
-        for d in dirs_post:
-            for fi in dirs[d].files:
-                files[fi].inode = nxt
-                nxt += 1
-                file_order.append(fi)
+        root = directory_tree(files, empty_dirs)
+        self.dirs = list(root.pre_order())
+        self.files = [f for d in root.post_order() for f in d.files]
+        for inode, node in enumerate(self.dirs + self.files, FIRST_DIR_INODE):
+            node.inode = inode
+        for d in self.dirs:
+            d.set_dirents()
 
         # The order of the file data: the keystone, sce_sys, everything else
-        sce_sys = next((d for d in dirs_pre if dirs[d].path == "sce_sys"), None)
+        self.afid_order = sorted((f for d in self.dirs for f in d.files),
+                                 key=lambda f: (f.path != KEYSTONE, not f.sce_sys))
+        for afid, f in enumerate(self.afid_order):
+            f.afid = afid
 
-        def collect(i, out):
-            out.extend(dirs[i].files)
-            for sub in dirs[i].subdirs:
-                collect(sub, out)
+        self.content_inodes = len(self.files) + len(self.dirs) - 1
+        self.app_file_count = sum(1 for f in self.files
+                                  if not f.sce_sys and f.name != "pfs-version.dat")
+        self._place_files()
+        self._make_tables()
+        self._place_metadata()
 
-        def is_under(d, ancestor):
-            while d is not None:
-                if d == ancestor:
-                    return True
-                d = dirs[d].parent
-            return False
-
-        afid_order = []
-        if sce_sys is not None:
-            collect(sce_sys, afid_order)
-        for d in dirs_pre:
-            if sce_sys is not None and is_under(d, sce_sys):
-                continue
-            afid_order.extend(dirs[d].files)
-        for pos, fi in enumerate(afid_order):
-            if files[fi].path == KEYSTONE:
-                afid_order.insert(0, afid_order.pop(pos))
-                break
-        for afid, fi in enumerate(afid_order):
-            files[fi].afid = afid
-
-        # No two files start in the same 16 bytes, nor too many in the same block
-        cursor = 0
-        on_disk = 0
-        starts = (0, 0)  # (block, non-empty files started in it)
+    def _place_files(self):
+        '''Set the offsets of the files. No two start in the same 16 bytes, nor too many in the same block.'''
+        cursor = on_disk = 0
+        block = started = 0  # a block, and the number of non-empty files that start in it
         last_start = None
-        for fi in afid_order:
-            f = files[fi]
+        for f in self.afid_order:
             if last_start is not None and cursor // 16 == last_start // 16:
                 cursor = (last_start // 16 + 1) * 16
             last_start = cursor
-            if starts[0] != cursor // UBLOCK:
-                starts = (cursor // UBLOCK, 0)
+            if cursor // UBLOCK != block:
+                block, started = cursor // UBLOCK, 0
             if f.size > 0:
-                starts = (starts[0], starts[1] + 1)
+                started += 1
             f.logical_offset = cursor
-            parent = f.path.rsplit("/", 1)[0] if "/" in f.path else ""
-            f.parent_inode = dirs[index[parent]].inode
             cursor += f.size
             on_disk = align(on_disk + f.size, FILE_ALIGN)
-            if (f.size > 0 and starts[1] >= MAX_STARTS_PER_UBLOCK
-                    and cursor // UBLOCK == starts[0]):
-                nxt = align(cursor, UBLOCK)
-                if nxt <= on_disk:
-                    cursor = nxt
-        self.data_end = on_disk
+            if f.size > 0 and started >= MAX_STARTS_PER_UBLOCK and cursor // UBLOCK == block:
+                next_block = align(cursor, UBLOCK)
+                if next_block <= on_disk:
+                    cursor = next_block
 
-        # Directory entries
-        for d in dirs_pre:
-            node = dirs[d]
-            is_root = node.parent is None
-            if not is_root:
-                node.parent_inode = dirs[node.parent].inode
-            node.dirents = [(".", node.inode, DIRENT_DOT),
-                            ("..", node.inode if is_root else node.parent_inode,
-                             DIRENT_DOTDOT)]
-            node.dirents += [(dirs[sd].name, dirs[sd].inode, DIRENT_DIR)
-                             for sd in node.subdirs]
-            node.dirents += [(files[fi].name, files[fi].inode, DIRENT_FILE)
-                             for fi in node.files]
-            extents = dirent_extents(name for name, _, _ in node.dirents)
-            members = [None, None] + [dirs[sd] for sd in node.subdirs] \
-                + [files[fi] for fi in node.files]
-            for member, (at, _) in zip(members, extents):
-                if member is not None:
-                    member.dirent_offset = at
-            node.nlink = 2 + len(node.subdirs) + (1 if is_root else 0)
-
-        self.dirs = [dirs[d] for d in dirs_pre]
-        self.files = [files[fi] for fi in file_order]
-        self.afid_order = [files[fi] for fi in afid_order]
-
+    def _make_tables(self):
+        '''Make the tables that find a file by the hash of its path.'''
         self.flt_inode = [(flt_hash_path(d.path),
                            flt_pack_inode_entry(d.inode, True, d.sce_sys, 0))
                           for d in self.dirs[1:]]
@@ -1090,10 +1040,11 @@ class Plan:
         self.afid_to_ino = [0] + [f.inode for f in self.afid_order] + [-1, -1]
         self.afid_to_ino[0] = len(self.afid_to_ino) - 1
 
+    def _place_metadata(self):
+        '''Place the metadata region: a superblock, then each table on whole blocks.'''
         self.logical_end = max(f.logical_offset + f.size for f in self.files)
         self.meta_base = (self.logical_end + COMPRESSED_META_GAP) // META_ALIGN * META_ALIGN
 
-        # The metadata region: a superblock, then each table on whole blocks
         at = self.meta_base + BLOCK
 
         def place(size):
@@ -1113,11 +1064,7 @@ class Plan:
         self.ndblock = self.meta_base // BLOCK + self.metadata_blocks
         self.mount_size = self.ndblock * BLOCK
 
-        self.content_inodes = len(self.files) + len(dirs) - 1
-        self.app_file_count = sum(1 for f in self.files
-                                  if not f.sce_sys and f.name != "pfs-version.dat")
-
-    def metadata_region(self, time=(0, 0)):
+    def metadata_region(self):
         '''The plaintext of the metadata region.'''
         region = bytearray(self.metadata_blocks * BLOCK)
         inode_count = 4 + len(self.dirs) + len(self.files)
@@ -1131,8 +1078,7 @@ class Plan:
         struct.pack_into("<qqqq", region, 0x28, 1, inode_count, self.ndblock, table_blocks)
         struct.pack_into("<HHI", region, 0x50, 0, 1, 0x10)
         struct.pack_into("<qq", region, 0x58, table_blocks * BLOCK, table_blocks * BLOCK)
-        struct.pack_into("<4q", region, 0x68, *[time[0]] * 4)
-        struct.pack_into("<4I", region, 0x88, *[time[1]] * 4)
+
         struct.pack_into("<q", region, 0xB0, table_blocks)
         struct.pack_into("<q", region, 0xD8, table_at // BLOCK)
         region[0x368] = 1
@@ -1143,8 +1089,7 @@ class Plan:
             o = (table_off + (index // INODES_PER_BLOCK) * BLOCK
                  + (index % INODES_PER_BLOCK) * INODE_LEN)
             struct.pack_into("<HHIQQ", region, o, mode, nlink, flags, size, size)
-            struct.pack_into("<4q", region, o + 0x18, *[time[0]] * 4)
-            struct.pack_into("<4I", region, o + 0x38, *[time[1]] * 4)
+
             struct.pack_into("<Qiii", region, o + 0x60, logical_offset, db1, db2, db3)
 
         def dir_size(entry_bytes):
@@ -1160,10 +1105,10 @@ class Plan:
             plain = i == 0 or not d.sce_sys
             inode(4 + i, MODE_DIR_UROOT if plain else MODE_DIR, d.nlink,
                   FLAGS_DATA if plain else FLAGS_TABLE, dir_size(self.meta_dirs[i][1]),
-                  self.meta_dirs[i][0], -1, d.parent_inode, d.dirent_offset)
+                  self.meta_dirs[i][0], -1, d.parent.inode if d.parent else -1, d.dirent_offset)
         for i, f in enumerate(self.files):
             inode(4 + len(self.dirs) + i, f.mode, 1, f.inode_flags, f.size,
-                  f.logical_offset, f.afid, f.parent_inode, f.dirent_offset)
+                  f.logical_offset, f.afid, f.parent.inode, f.dirent_offset)
 
         def put(span, data):
             at = span[0] - self.meta_base
@@ -1343,8 +1288,8 @@ OUTER_DINODE_LEN = 0x2C8
 OUTER_DIRECT_AT = 0x64
 OUTER_DIRECT_SLOTS = 12
 OUTER_INDIRECT_SLOTS = 5
-OUTER_INDIRECT_AT = OUTER_DIRECT_AT + OUTER_DIRECT_SLOTS * 36
-PER_INDIRECT = BLOCK // 36
+BLOCK_REF = struct.Struct("<32sI")  # the digest of a block, and its number
+PER_INDIRECT = BLOCK // BLOCK_REF.size
 
 
 def max_inner_blocks():
@@ -1354,15 +1299,11 @@ def max_inner_blocks():
     return min(cover, 0xFFFFFFFF)
 
 
-class IndirectTable:
-    def __init__(self, block, children, first_data, naps):
-        self.block = block
-        self.children = children  # None for a table of data blocks
-        self.first_data = first_data
-        self.naps = naps
+# The block number of a table, and those of its children (None for a table of data blocks)
+IndirectTable = namedtuple("IndirectTable", "block children first_data")
 
 
-def _indirect_cover(blocks, first_table, naps):
+def _indirect_cover(blocks, first_table, what):
     '''The indirect tables of a file of `blocks` blocks: (tables, dinode slots).'''
     tables = []
     slots = []
@@ -1381,7 +1322,7 @@ def _indirect_cover(blocks, first_table, naps):
                 at += take
         block = nxt
         nxt += 1
-        tables.append(IndirectTable(block, children, first_data, naps))
+        tables.append(IndirectTable(block, children, first_data))
         return block
 
     remaining = max(blocks - OUTER_DIRECT_SLOTS, 0)
@@ -1389,7 +1330,7 @@ def _indirect_cover(blocks, first_table, naps):
     level = 0
     while remaining > 0:
         if len(slots) >= OUTER_INDIRECT_SLOTS:
-            what = "a layout descriptor" if naps else "an inner image"
+
             raise ValueError(f"{what} of {blocks} blocks needs more indirect levels than "
                              "a dinode has")
         take = min(PER_INDIRECT ** (level + 1), remaining)
@@ -1415,11 +1356,12 @@ class OuterLayout:
         self.table_block = after_naps + 1
         self.root_block = after_naps + 2
         self.flt_block = after_naps + 3
-        self.tables, self.slots = _indirect_cover(inner_blocks, after_naps + 4, False)
+        self.tables, self.slots = _indirect_cover(inner_blocks, after_naps + 4,
+                                                    "an inner image")
         self.naps_tables, self.naps_slots = [], []
         if self.naps_blocks > OUTER_DIRECT_SLOTS:
             self.naps_tables, self.naps_slots = _indirect_cover(
-                self.naps_blocks, after_naps + 4 + len(self.tables), True)
+                self.naps_blocks, after_naps + 4 + len(self.tables), "a layout descriptor")
         self.uroot_block = after_naps + 4 + len(self.tables) + len(self.naps_tables)
         self.ndblock = self.uroot_block + 1
 
@@ -1430,20 +1372,7 @@ def superblock_icv(superblock):
     return sha3(zeroed)
 
 
-def outer_metadata_blocks(lay, naps, data_digests, seed, mount_size, time=(0, 0)):
-    '''The blocks of the outer image after the inner one, in order: [block number, digest, bytes].'''
-    inner_blocks = lay.inner_blocks
-    out = []
-
-    def push(index, block):
-        out.append([index, sha3(block), block])
-
-    naps_digests = []
-    for i in range(0, len(naps), BLOCK):
-        block = naps[i:i + BLOCK].ljust(BLOCK, b"\0")
-        naps_digests.append((lay.naps_block + i // BLOCK, sha3(block)))
-        push(lay.naps_block + i // BLOCK, block)
-
+def outer_superblock(lay, seed, table_digest):
     sb = bytearray(BLOCK)
     struct.pack_into("<qq", sb, 0x00, 2, 20130315)
     sb[0x1A] = 1  # read-only
@@ -1452,92 +1381,74 @@ def outer_metadata_blocks(lay, naps, data_digests, seed, mount_size, time=(0, 0)
     struct.pack_into("<qqqq", sb, 0x28, 1, OUTER_DINODES, lay.ndblock, 1)
     struct.pack_into("<H", sb, 0x52, 1)
     struct.pack_into("<qq", sb, 0x58, BLOCK, BLOCK)
-    struct.pack_into("<4q", sb, 0x68, *[time[0]] * 4)
-    struct.pack_into("<4I", sb, 0x88, *[time[1]] * 4)
     struct.pack_into("<q", sb, 0xB0, 1)
+    BLOCK_REF.pack_into(sb, 0xB8, table_digest, lay.table_block)
     struct.pack_into("<I", sb, 0x36C, 1)
     sb[0x370:0x380] = seed
-    sb_slot = len(out)
-    out.append([lay.superblock_block, None, sb])
+    sb[0x380:0x3A0] = superblock_icv(sb)
+    return bytes(sb)
 
-    table_digests = {}
-    slots = []
-    naps_slots = []
-    table_blocks = []
-    for table in lay.tables + lay.naps_tables:
-        block = bytearray(BLOCK)
+
+def outer_dinode(mode, nlink, flags, size, size_stored, blocks, direct, indirect=()):
+    '''A dinode; direct and indirect are the (digest, number) of the blocks it refers to.'''
+    out = bytearray(OUTER_DINODE_LEN)
+    struct.pack_into("<HHIQQ", out, 0, mode, nlink, flags, size, size_stored)
+    struct.pack_into("<I", out, 0x60, blocks)
+    refs = [*direct, *[(b"", 0)] * (OUTER_DIRECT_SLOTS - len(direct)), *indirect]
+    for i, ref in enumerate(refs):
+        BLOCK_REF.pack_into(out, OUTER_DIRECT_AT + i * BLOCK_REF.size, *ref)
+    return bytes(out)
+
+
+def indirect_blocks(tables, data_refs):
+    '''The contents of the indirect tables of a file, and the (digest, number) of each, by number.'''
+    blocks = []
+    table_refs = {}
+    for table in tables:
         if table.children is None:
-            for slot in range(PER_INDIRECT):
-                index = table.first_data + slot
-                if index >= (lay.naps_blocks if table.naps else inner_blocks):
-                    break
-                if table.naps:
-                    digest, number = naps_digests[index][1], lay.naps_block + index
-                else:
-                    digest, number = data_digests[index], index
-                struct.pack_into("<32sI", block, slot * 36, digest, number)
+            refs = data_refs[table.first_data:table.first_data + PER_INDIRECT]
         else:
-            for slot, child in enumerate(table.children):
-                struct.pack_into("<32sI", block, slot * 36, table_digests[child], child)
-        digest = sha3(block)
-        table_digests[table.block] = digest
-        if table.block in lay.slots:
-            slots.append((table.block, digest))
-        if table.block in lay.naps_slots:
-            naps_slots.append((table.block, digest))
-        table_blocks.append((table.block, bytes(block)))
-    slots.sort()
-    naps_slots.sort()
+            refs = [table_refs[child] for child in table.children]
+        block = b"".join(BLOCK_REF.pack(*ref) for ref in refs).ljust(BLOCK, b"\0")
+        blocks.append(block)
+        table_refs[table.block] = (sha3(block), table.block)
+    return blocks, table_refs
 
-    flt_bytes = flt_write([(flt_hash_path(name), flt_pack_inode_entry(3 + i, False, False, i))
-                           for i, name in enumerate(("pfs_image.dat", "naps_pkg_layout.dat"))])
-    flt_block = flt_bytes.ljust(BLOCK, b"\0")
-    root_bytes = dirents_bytes((("inode_flat_path_table", 1, DIRENT_FILE),
+
+def outer_metadata_blocks(lay, naps, data_digests, seed, mount_size):
+    '''The (digest, bytes) of the blocks of the outer image after the inner one, in order.'''
+    naps_blocks = [naps[i:i + BLOCK].ljust(BLOCK, b"\0") for i in range(0, len(naps), BLOCK)]
+    naps_refs = [(sha3(block), lay.naps_block + i) for i, block in enumerate(naps_blocks)]
+    data_refs = [(digest, i) for i, digest in enumerate(data_digests)]
+    data_tables, data_table_refs = indirect_blocks(lay.tables, data_refs)
+    naps_tables, naps_table_refs = indirect_blocks(lay.naps_tables, naps_refs)
+
+    flt = flt_write([(flt_hash_path(name), flt_pack_inode_entry(3 + i, False, False, i))
+                     for i, name in enumerate(("pfs_image.dat", "naps_pkg_layout.dat"))])
+    flt_block = flt.ljust(BLOCK, b"\0")
+    root_block = dirents_bytes((("inode_flat_path_table", 1, DIRENT_FILE),
                                 ("uroot", 2, DIRENT_DIR))).ljust(BLOCK, b"\0")
-    uroot_bytes = dirents_bytes(((".", 2, DIRENT_DOT),
+    uroot_block = dirents_bytes(((".", 2, DIRENT_DOT),
                                  ("..", 2, DIRENT_DOTDOT),
                                  ("pfs_image.dat", 3, DIRENT_FILE),
                                  ("naps_pkg_layout.dat", 4, DIRENT_FILE))).ljust(BLOCK, b"\0")
 
-    table = bytearray(BLOCK)
+    dinodes = b"".join((
+        outer_dinode(0o40555, 1, 0x2000C, BLOCK, BLOCK, 1, [(sha3(root_block), lay.root_block)]),
+        outer_dinode(0o100555, 1, 0x2000C, len(flt), len(flt), 1,
+                     [(sha3(flt_block), lay.flt_block)]),
+        outer_dinode(0o40555, 3, 0xC, BLOCK, BLOCK, 1, [(sha3(uroot_block), lay.uroot_block)]),
+        outer_dinode(0o100555, 1, 0xD, lay.inner_blocks * BLOCK, mount_size, lay.inner_blocks,
+                     data_refs[:OUTER_DIRECT_SLOTS], [data_table_refs[i] for i in lay.slots]),
+        outer_dinode(0o100555, 1, 0xD, len(naps), len(naps), lay.naps_blocks,
+                     naps_refs[:OUTER_DIRECT_SLOTS], [naps_table_refs[i] for i in lay.naps_slots]),
+    )).ljust(BLOCK, b"\0")
 
-    def dinode(index, mode, nlink, flags, size, size_stored, direct, indirect=(), blocks=None):
-        o = index * OUTER_DINODE_LEN
-        struct.pack_into("<HHIQQ", table, o, mode, nlink, flags, size, size_stored)
-        struct.pack_into("<4q", table, o + 0x18, *[time[0]] * 4)
-        struct.pack_into("<4I", table, o + 0x38, *[time[1]] * 4)
-        struct.pack_into("<I", table, o + 0x60, len(direct) if blocks is None else blocks)
-        for i, (block, digest) in enumerate(direct):
-            struct.pack_into("<32sI", table, o + OUTER_DIRECT_AT + i * 36, digest, block)
-        for i, (block, digest) in enumerate(indirect):
-            struct.pack_into("<32sI", table, o + OUTER_INDIRECT_AT + i * 36, digest, block)
-
-    dinode(0, 0o40555, 1, 0x2000C, BLOCK, BLOCK, [(lay.root_block, sha3(root_bytes))])
-    dinode(1, 0o100555, 1, 0x2000C, len(flt_bytes), len(flt_bytes),
-           [(lay.flt_block, sha3(flt_block))])
-    dinode(2, 0o40555, 3, 0xC, BLOCK, BLOCK, [(lay.uroot_block, sha3(uroot_bytes))])
-    dinode(3, 0o100555, 1, 0xD, inner_blocks * BLOCK, mount_size,
-           list(enumerate(data_digests[:OUTER_DIRECT_SLOTS])), slots, inner_blocks)
-    dinode(4, 0o100555, 1, 0xD, len(naps), len(naps),
-           naps_digests[:OUTER_DIRECT_SLOTS], naps_slots, lay.naps_blocks)
-
-    table = bytes(table)
-    push(lay.table_block, table)
-    push(lay.root_block, root_bytes)
-    push(lay.flt_block, flt_block)
-    for index, block in table_blocks:
-        push(index, block)
-    push(lay.uroot_block, uroot_bytes)
-
-    sb[0xB8:0xD8] = sha3(table)
-    struct.pack_into("<Q", sb, 0xD8, lay.table_block)
-    sb[0x380:0x3A0] = superblock_icv(sb)
-    out[sb_slot][2] = bytes(sb)
-    out[sb_slot][1] = sha3(sb)
-
-    if ([b[0] for b in out] != list(range(inner_blocks, lay.ndblock))):
+    blocks = [*naps_blocks, outer_superblock(lay, seed, sha3(dinodes)), dinodes, root_block,
+              flt_block, *data_tables, *naps_tables, uroot_block]
+    if len(blocks) != lay.ndblock - lay.inner_blocks:
         raise ValueError("outer layout block count is inconsistent")
-    return out
+    return [(sha3(block), block) for block in blocks]
 
 
 ###############################################################################
@@ -1569,79 +1480,49 @@ def fih_write(outer_size, superblock_block, game_digest, cnt_offset, naps, plan,
 ###############################################################################
 
 class PlayGo:
-    '''A single chunk that spans the whole image.'''
+    '''A single chunk that spans the whole image, with all files in it.'''
 
-    def __init__(self, content_id, files, cnt_offset):
-        self.chunks = [[0]]
-        self.mchunks = [(0, cnt_offset)]
-        entries = sorted((flt_hash_path(path), 0) for path, _, _ in files)
+    def __init__(self, content_id, paths, size):
+        hashes = sorted(flt_hash_path(path) for path in paths)
 
-        chunk_labels = b"\0"
-        scenario_label = b"\0"
-        mchunk_list = [m for owned in self.chunks for m in owned]
-        n = len(self.chunks)
-        sizes = (n * 0x20, len(mchunk_list) * 4, len(chunk_labels),
-                 len(self.mchunks) * 0x10, 0x20, n * 2, len(scenario_label))
-        offsets = []
-        at = 0x100
-        for size in sizes:
-            offsets.append(at)
-            at = align(at + size, 16)
-        d = bytearray(at)
+        # (offset, size) of the tables: chunks, their mchunks, chunk labels, mchunks,
+        # scenarios, their chunks, and scenario labels. What is zero is left out below.
+        tables = ((0x100, 0x20), (0x120, 4), (0x130, 1), (0x140, 0x10),
+                  (0x150, 0x20), (0x170, 2), (0x180, 1))
+        d = bytearray(0x190)
         d[0:4] = b"plgx"
         struct.pack_into("<H", d, 0x04, 0x1000)
-        struct.pack_into("<HH", d, 0x08, 1, n)  # images, chunks
+        struct.pack_into("<HH", d, 0x08, 1, 1)  # images, chunks
         struct.pack_into("<H", d, 0x0E, 1)      # scenarios
         struct.pack_into("<I", d, 0x10, len(d))
         struct.pack_into("<H", d, 0x16, 1)
         d[0x1E] = 0x85
-        struct.pack_into("<H", d, 0x20, len(self.mchunks))
+        struct.pack_into("<H", d, 0x20, 1)      # mchunks
         d[0x24] = 0x01
         d[0x30] = 0x11
         d[0x38:0x40] = b"\xff" * 8
         d[0x40:0x40 + len(content_id)] = content_id.encode("ascii")
-        for i, (offset, size) in enumerate(zip(offsets, sizes)):
-            struct.pack_into("<II", d, 0xC0 + i * 8, offset, size)
-        list_at = 0
-        for k, owned in enumerate(self.chunks):
-            r = offsets[0] + k * 0x20
-            d[r] = 0x80
-            d[r + 2] = 0x03
-            struct.pack_into("<I", d, r + 4, len(owned))
-            d[r + 8] = 0x11
-            struct.pack_into("<QII", d, r + 0x10, U64, list_at, 0)
-            list_at += len(owned) * 4
-        for i, m in enumerate(mchunk_list):
-            struct.pack_into("<I", d, offsets[1] + i * 4, m)
-        d[offsets[2]:offsets[2] + len(chunk_labels)] = chunk_labels
-        for i, (offset, size) in enumerate(self.mchunks):
-            struct.pack_into("<QQ", d, offsets[3] + i * 0x10, offset, size)
-        s = offsets[4]
-        d[s] = 0x21
-        struct.pack_into("<HH", d, s + 0x14, 1, n)
-        for k in range(n):
-            struct.pack_into("<H", d, offsets[5] + k * 2, k)
-        d[offsets[6]:offsets[6] + len(scenario_label)] = scenario_label
+        for i, table in enumerate(tables):
+            struct.pack_into("<II", d, 0xC0 + i * 8, *table)
+        d[0x100] = 0x80                         # the chunk
+        d[0x102] = 0x03
+        struct.pack_into("<I", d, 0x104, 1)     # its number of mchunks
+        d[0x108] = 0x11
+        struct.pack_into("<Q", d, 0x110, U64)
+        struct.pack_into("<QQ", d, 0x140, 0, size)  # the mchunk: offset, size
+        d[0x150] = 0x21                         # the scenario
+        struct.pack_into("<HH", d, 0x164, 1, 1)
         self.chunk_dat = bytes(d)
 
-        d = bytearray(0x38 + len(entries) * 8)
-        struct.pack_into("<IIII", d, 0x00, 1, 0x08000000, 0x38, len(entries) * 8)
+        d = bytearray(0x38)
+        struct.pack_into("<IIII", d, 0x00, 1, 0x08000000, 0x38, len(hashes) * 8)
         d[0x18:0x1C] = b"\x7fFLT"
-        struct.pack_into("<I", d, 0x24, len(entries))
+        struct.pack_into("<I", d, 0x24, len(hashes))
         d[0x28:0x38] = FLT_HEADER_SEED
-        for i, (h, _) in enumerate(entries):
-            struct.pack_into("<Q", d, 0x38 + i * 8, h)
-        self.hash_table = bytes(d)
+        self.hash_table = bytes(d) + struct.pack(f"<{len(hashes)}Q", *hashes)
 
-        d = bytearray(0x10 + len(entries) * 2)
-        struct.pack_into("<I", d, 0x00, 1)
-        struct.pack_into("<II", d, 0x08, 0x10, len(entries) * 2)
-        for i, (_, chunk) in enumerate(entries):
-            struct.pack_into("<H", d, 0x10 + i * 2, chunk)
-        self.ficm = bytes(d)
-
-    def chunk_size(self, k):
-        return sum(self.mchunks[m][1] for m in self.chunks[k])
+        # The chunk of each file, which is always 0
+        self.ficm = struct.pack("<I4xII", 1, 0x10, len(hashes) * 2) + bytes(len(hashes) * 2)
 
 
 SCENARIO_LANGUAGES = (
@@ -1666,13 +1547,13 @@ def playgo_scenario_json():
 # The debug license
 ###############################################################################
 
-def license_dat(content_id, drm_type=16, content_type=32):
+def license_dat(content_id, content_type):
     cid = content_id.encode("ascii")
     d = bytearray(1024)
     d[0:8] = b"RIF\0\x00\x01\xff\xff"
     d[20:32] = bytes.fromhex("515061437fffffffffffffff")
     d[32:32 + len(cid)] = cid
-    struct.pack_into(">HHHH", d, 80, 512, drm_type, content_type,
+    struct.pack_into(">HHHH", d, 80, 512, CNT_LICENSED_DRM_TYPE, content_type,
                      3 if content_type == 0x20 else 0)
     d[103] = 1
     h = sha256(cid.ljust(48, b"\0"))
@@ -1683,7 +1564,7 @@ def license_dat(content_id, drm_type=16, content_type=32):
     return bytes(d)
 
 
-def license_info(content_id, content_type=32):
+def license_info(content_id, content_type):
     cid = content_id.encode("ascii")
     d = bytearray(512)
     d[:len(cid)] = cid
@@ -1797,7 +1678,7 @@ class Container:
                  imagedigs, game_digest, fih, outer_size, cnt_offset, seed, content_type,
                  content_flags):
         self.fih_digest = sha3(fih)
-        self.body_offset = CNT_BODY_AT
+
 
         # (id, flags, name) of each entry, and the key index of the encrypted ones
         self.rows = list(CNT_ENTRIES)
@@ -2040,207 +1921,195 @@ def _digest_xml(indent, tag, value):
 
 
 def _xml_escape(text):
-    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            .replace('"', "&quot;"))
+    return escape(text, {'"': "&quot;"})
 
 
 def _dotted_firmware(word):
-    digits = word
-    while digits.startswith("0x"):
-        digits = digits[2:]
-    while digits.startswith("0X"):
-        digits = digits[2:]
-    digits = "".join(c for c in digits if c in "0123456789abcdefABCDEF")
+    digits = re.sub("[^0-9a-fA-F]", "", re.sub("^(0[xX])+", "", word))
     if len(digits) != 16:
         return "0.0.0.0"
     return f"{digits[0:2]}.{digits[2:5]}.{digits[5:8]}.{digits[8:16]}"
 
 
-def pfsimage_xml(plan, cnt, playgo, outer, content_id, content_type, obj,
-                 content_version, cnt_offset, outer_size, seed, game_digest, icv, naps_len):
-    '''pfsimage.xml: the manifest of everything in the package.'''
-    e = _xml_escape
-    si_offset = cnt_offset + cnt.container_size
-    inner_size = plan.mount_size
+def _xml_package(cnt, content_id, content_type, param, content_version, package_size, game_digest):
+    content_id = _xml_escape(content_id)
     suffix = "AC" if content_type == 0x21 else "GD"
     version = (f"{(content_version >> 24) & 0xFF:02x}.{(content_version >> 12) & 0xFFF:03x}."
                f"{content_version & 0xFFF:03x}")
-    title = _json_str(obj, "titleName") or ""
-    master = _json_str(obj, "masterVersion")
+    title = _json_str(param, "titleName") or ""
+    master = _json_str(param, "masterVersion")
     master = "01.00" if master is None else master
-    firmware = _json_str(obj, "requiredSystemSoftwareVersion")
+    firmware = _json_str(param, "requiredSystemSoftwareVersion")
     firmware = "0x0100000000000000" if firmware is None else firmware
-    flt_len = len(flt_write(plan.flt_inode))
-    meta_region = plan.metadata_blocks * BLOCK
+    digests = "".join((
+        _digest_xml(4, "content-digest", cnt.content_digest),
+        _digest_xml(4, "game-digest", game_digest),
+        _digest_xml(4, "header-digest", cnt.header_digest),
+        _digest_xml(4, "system-digest", cnt.system_digest),
+        _digest_xml(4, "param-digest", cnt.param_digest),
+        _digest_xml(4, "package-digest", cnt.package_digest)))
+    return f'''\
+  <config version="{version}" metadata="0" primary="yes">
+    <content-id>{content_id}</content-id>
+    <primary-id>{content_id}</primary-id>
+    <longname>{content_id}-C00000000-M0000000000000000-{suffix}</longname>
+    <required-system-version>{_dotted_firmware(firmware)}</required-system-version>
+    <drm-type version="1">PS5</drm-type>
+    <content-type>PS5{suffix}</content-type>
+    <num-of-images>1</num-of-images>
+    <package-size>{package_size}</package-size>
+    <version-date>0x20240508</version-date>
+    <version-hash>0x090fbfc1</version-hash>
+  </config>
+  <digests version="1.2" major-param-version="0">
+{digests}  </digests>
+  <params>
+    <contentId>{content_id}</contentId>
+    <contentVersion>{version}</contentVersion>
+    <masterVersion>{_xml_escape(master)}</masterVersion>
+    <requiredSystemSoftwareVersion>{_xml_escape(firmware)}</requiredSystemSoftwareVersion>
+    <titleName>{_xml_escape(title)}</titleName>
+  </params>
+'''
 
-    def blocks(size):
-        return max(ceil_div(size, BLOCK), 1)
 
-    x = []
-    x.append('<?xml version="1.0" encoding="utf-8"?>\n')
-    x.append('<package-configuration version="1.0" type="package-info">\n')
-    x.append(f'  <config version="{version}" metadata="0" primary="yes">\n')
-    x.append(f"    <content-id>{e(content_id)}</content-id>\n")
-    x.append(f"    <primary-id>{e(content_id)}</primary-id>\n")
-    x.append(f"    <longname>{e(content_id)}-C00000000-M0000000000000000-{suffix}</longname>\n")
-    x.append("    <required-system-version>"
-             f"{_dotted_firmware(firmware)}</required-system-version>\n")
-    x.append('    <drm-type version="1">PS5</drm-type>\n')
-    x.append(f"    <content-type>PS5{suffix}</content-type>\n")
-    x.append("    <num-of-images>1</num-of-images>\n")
-    x.append(f"    <package-size>{si_offset}</package-size>\n")
-    x.append("    <version-date>0x20240508</version-date>\n")
-    x.append("    <version-hash>0x090fbfc1</version-hash>\n")
-    x.append("  </config>\n")
-    x.append('  <digests version="1.2" major-param-version="0">\n')
-    x.append(_digest_xml(4, "content-digest", cnt.content_digest))
-    x.append(_digest_xml(4, "game-digest", game_digest))
-    x.append(_digest_xml(4, "header-digest", cnt.header_digest))
-    x.append(_digest_xml(4, "system-digest", cnt.system_digest))
-    x.append(_digest_xml(4, "param-digest", cnt.param_digest))
-    x.append(_digest_xml(4, "package-digest", cnt.package_digest))
-    x.append("  </digests>\n")
-    x.append("  <params>\n")
-    x.append(f"    <contentId>{e(content_id)}</contentId>\n")
-    x.append(f"    <contentVersion>{version}</contentVersion>\n")
-    x.append(f"    <masterVersion>{e(master)}</masterVersion>\n")
-    x.append("    <requiredSystemSoftwareVersion>"
-             f"{e(firmware)}</requiredSystemSoftwareVersion>\n")
-    x.append(f"    <titleName>{e(title)}</titleName>\n")
-    x.append("  </params>\n")
-    x.append('  <container nth-of-image="1">\n')
-    x.append(f"    <container-size>0x{cnt.container_size:016x}</container-size>\n")
-    x.append(f"    <mandatory-size>0x{cnt.mandatory_size:016x}</mandatory-size>\n")
-    x.append(f"    <body-offset>0x{cnt.body_offset:016x}</body-offset>\n")
-    x.append(f"    <body-size>0x{cnt.body_size:016x}</body-size>\n")
-    x.append(_digest_xml(4, "body-digest", cnt.body_digest))
-    x.append("  </container>\n")
-    x.append('  <mount-image nth-of-image="1" nested-image="yes">\n')
-    x.append(f"    <pfs-offset-align>0x{BLOCK:016x}</pfs-offset-align>\n")
-    x.append(f"    <pfs-size-align>0x{BLOCK:016x}</pfs-size-align>\n")
-    x.append(f"    <pfs-image-offset>0x{BLOCK:016x}</pfs-image-offset>\n")
-    x.append(f"    <pfs-image-size>0x{outer_size:016x}</pfs-image-size>\n")
-    x.append(f"    <fixed-info-size>0x{BLOCK:08x}</fixed-info-size>\n")
-    x.append(_digest_xml(4, "pfs-image-seed", seed))
-    x.append(_digest_xml(4, "sblock-digest", game_digest))
-    x.append(_digest_xml(4, "fixed-info-digest", cnt.fih_digest))
-    x.append("    <mount-image-offset>0x0000000000000000</mount-image-offset>\n")
-    x.append(f"    <mount-image-size>0x{si_offset:016x}</mount-image-size>\n")
-    x.append(f"    <container-offset>0x{cnt_offset:016x}</container-offset>\n")
-    x.append(f"    <supplemental-offset>0x{cnt.container_size:016x}</supplemental-offset>\n")
-    x.append("  </mount-image>\n")
-    x.append(f'  <entries nth-of-image="1" num="{len(cnt.entries)}">\n')
-    for offset, size, name in cnt.entries:
-        x.append(f'    <entry offset="0x{offset:08x}" size="0x{size:08x}" '
-                 f'name="{e(name)}"/>\n')
-    x.append("  </entries>\n")
+def _xml_container(cnt, cnt_offset, package_size, outer_size, seed, game_digest):
+    entries = "".join(f'    <entry offset="0x{offset:08x}" size="0x{size:08x}" '
+                      f'name="{_xml_escape(name)}"/>\n' for offset, size, name in cnt.entries)
+    return f'''\
+  <container nth-of-image="1">
+    <container-size>0x{cnt.container_size:016x}</container-size>
+    <mandatory-size>0x{cnt.mandatory_size:016x}</mandatory-size>
+    <body-offset>0x{CNT_BODY_AT:016x}</body-offset>
+    <body-size>0x{cnt.body_size:016x}</body-size>
+{_digest_xml(4, "body-digest", cnt.body_digest)}  </container>
+  <mount-image nth-of-image="1" nested-image="yes">
+    <pfs-offset-align>0x{BLOCK:016x}</pfs-offset-align>
+    <pfs-size-align>0x{BLOCK:016x}</pfs-size-align>
+    <pfs-image-offset>0x{BLOCK:016x}</pfs-image-offset>
+    <pfs-image-size>0x{outer_size:016x}</pfs-image-size>
+    <fixed-info-size>0x{BLOCK:08x}</fixed-info-size>
+{_digest_xml(4, "pfs-image-seed", seed)}\
+{_digest_xml(4, "sblock-digest", game_digest)}\
+{_digest_xml(4, "fixed-info-digest", cnt.fih_digest)}\
+    <mount-image-offset>0x0000000000000000</mount-image-offset>
+    <mount-image-size>0x{package_size:016x}</mount-image-size>
+    <container-offset>0x{cnt_offset:016x}</container-offset>
+    <supplemental-offset>0x{cnt.container_size:016x}</supplemental-offset>
+  </mount-image>
+  <entries nth-of-image="1" num="{len(cnt.entries)}">
+{entries}  </entries>
+'''
 
-    n = len(playgo.chunks)
-    total = sum(m[1] for m in playgo.mchunks)
-    all_chunks = " ".join(str(k) for k in range(n))
-    x.append(f'  <chunkinfo size="{len(playgo.chunk_dat)}" nested="true" sdk="0x00850000" '
-             'disps="0x0011">\n')
-    x.append(f"    <contentid>{e(content_id)}</contentid>\n")
-    x.append('    <languages default="1">0xffffffffffffffff</languages>\n')
-    x.append('    <scenarios num="1" default="0" groups="0">\n')
-    x.append(f'      <scenario id="0" type="{content_type}" name="">\n')
-    for tag in ("overall", "default"):
-        x.append(f'        <{tag} initials="1" num="{n}" init-size="{playgo.chunk_size(0)}" '
-                 f'total="{total}">{all_chunks}</{tag}>\n')
-    x.append("      </scenario>\n")
-    x.append("    </scenarios>\n")
-    x.append(f'    <chunks num="{n}" default="0xffffffffffffffff">\n')
-    for k, owned in enumerate(playgo.chunks):
-        name = "" if n == 1 else f"Chunk #{k}"
-        x.append(f'      <chunk id="{k}" flag="0x80" locus="0x03" '
-                 'language="0xffffffffffffffff" disps="0x0011" '
-                 f'num="{len(owned)}" size="{playgo.chunk_size(k)}" name="{name}">'
-                 f'{" ".join(str(m) for m in owned)}</chunk>\n')
-    x.append("    </chunks>\n")
-    x.append(f'    <outers num="{len(playgo.mchunks)}" overlapped="0" '
-             'language-overlapped="0">\n')
-    for m, (offset, size) in enumerate(playgo.mchunks):
-        x.append(f'      <outer id="{m}" image="0" offset="0x{offset:016x}" '
-                 f'size="0x{size:016x}" chunks="1"/>\n')
-    x.append("    </outers>\n")
-    x.append("  </chunkinfo>\n")
 
-    x.append(f'  <pfs-image version="2" readonly="true" offset="{BLOCK}" '
-             f'metadata="{(outer.uroot_block + 1) * BLOCK}">\n')
-    x.append('    <sblock signed="true" encrypted="true" ignore-case="true" index-size="32" '
-             'blocks="1" backups="0">\n')
-    x.append(f'      <image-size block-size="{BLOCK}" num="{outer_size // BLOCK}">'
-             f"0x{outer_size:016x}</image-size>\n")
-    x.append('      <super-inode blocks="1" inodes="5" root="0">\n')
-    x.append(f'        <inode size="{BLOCK}" links="1" mode="0x0000" imode="0x00000000" '
-             f'index="{outer.table_block}"/>\n')
-    x.append("      </super-inode>\n")
-    x.append(f"      <seed>0x{seed.hex().upper()}</seed>\n")
-    x.append(f"      <icv>0x{icv.hex().upper()}</icv>\n")
-    x.append("    </sblock>\n")
-    x.append(f'    <root size="{BLOCK}" links="1" imode="0x0002000c" '
-             f'index="{outer.root_block}" inode="0" name="">\n')
-    x.append(f'      <file size="{flt_len}" imode="0x0002000c" index="{outer.flt_block}" '
-             'inode="1" name="inode_flat_path_table"/>\n')
-    x.append(f'      <dir size="{BLOCK}" links="3" imode="0x0000000c" '
-             f'index="{outer.uroot_block}" inode="2" name="uroot">\n')
-    inner_blocks = blocks(inner_size)
-    x.append(f'        <file size="{inner_size}" plain="{inner_size}" '
-             f'comp="0% ({inner_blocks}/{inner_blocks})" imode="0x0000000d" index="0" '
-             'inode="3" name="pfs_image.dat"/>\n')
-    x.append(f'        <file size="{naps_len}" imode="0x0000000d" index="{outer.naps_block}" '
-             'inode="4" name="naps_pkg_layout.dat"/>\n')
-    x.append("      </dir>\n")
-    x.append("    </root>\n")
-    x.append("  </pfs-image>\n")
+def _xml_chunkinfo(chunk_dat_len, content_id, content_type, size):
+    return f'''\
+  <chunkinfo size="{chunk_dat_len}" nested="true" sdk="0x00850000" disps="0x0011">
+    <contentid>{_xml_escape(content_id)}</contentid>
+    <languages default="1">0xffffffffffffffff</languages>
+    <scenarios num="1" default="0" groups="0">
+      <scenario id="0" type="{content_type}" name="">
+        <overall initials="1" num="1" init-size="{size}" total="{size}">0</overall>
+        <default initials="1" num="1" init-size="{size}" total="{size}">0</default>
+      </scenario>
+    </scenarios>
+    <chunks num="1" default="0xffffffffffffffff">
+      <chunk id="0" flag="0x80" locus="0x03" language="0xffffffffffffffff" disps="0x0011" \
+num="1" size="{size}" name="">0</chunk>
+    </chunks>
+    <outers num="1" overlapped="0" language-overlapped="0">
+      <outer id="0" image="0" offset="0x0000000000000000" size="0x{size:016x}" chunks="1"/>
+    </outers>
+  </chunkinfo>
+'''
 
-    meta_blocks = blocks(meta_region)
-    x.append('  <nested-image version="2" readonly="true" offset="0">\n')
-    x.append('    <sblock ignore-case="true" index-size="32" blocks="1" backups="0">\n')
-    x.append(f'      <image-size block-size="{BLOCK}" num="{blocks(cnt_offset)}">'
-             f"0x{cnt_offset:016x}</image-size>\n")
-    x.append('      <super-inode blocks="1" '
-             f'inodes="{4 + len(plan.dirs) + len(plan.files)}" root="0">\n')
-    x.append(f'        <inode size="{BLOCK}" links="1" mode="0x0000" '
-             f'imode="{FLAGS_TABLE:#010x}" index="{plan.meta_base // BLOCK}"/>\n')
-    x.append("      </super-inode>\n")
-    x.append("    </sblock>\n")
-    x.append(f'    <metadata size="{meta_region}" plain="{meta_region}" '
-             f'comp="0% ({meta_blocks}/{meta_blocks})" offset="{plan.meta_base}" '
-             f'poffset="{plan.meta_base}" afid="0"/>\n')
+
+def _xml_outer_image(plan, lay, outer_size, seed, icv, naps_len):
+    size = plan.mount_size
+    return f'''\
+  <pfs-image version="2" readonly="true" offset="{BLOCK}" metadata="{lay.ndblock * BLOCK}">
+    <sblock signed="true" encrypted="true" ignore-case="true" index-size="32" blocks="1" backups="0">
+      <image-size block-size="{BLOCK}" num="{lay.ndblock}">0x{outer_size:016x}</image-size>
+      <super-inode blocks="1" inodes="5" root="0">
+        <inode size="{BLOCK}" links="1" mode="0x0000" imode="0x00000000" index="{lay.table_block}"/>
+      </super-inode>
+      <seed>0x{seed.hex().upper()}</seed>
+      <icv>0x{icv.hex().upper()}</icv>
+    </sblock>
+    <root size="{BLOCK}" links="1" imode="0x0002000c" index="{lay.root_block}" inode="0" name="">
+      <file size="{plan.meta_flt[1]}" imode="0x0002000c" index="{lay.flt_block}" inode="1" \
+name="inode_flat_path_table"/>
+      <dir size="{BLOCK}" links="3" imode="0x0000000c" index="{lay.uroot_block}" inode="2" \
+name="uroot">
+        <file size="{size}" plain="{size}" comp="0% ({plan.ndblock}/{plan.ndblock})" \
+imode="0x0000000d" index="0" inode="3" name="pfs_image.dat"/>
+        <file size="{naps_len}" imode="0x0000000d" index="{lay.naps_block}" inode="4" \
+name="naps_pkg_layout.dat"/>
+      </dir>
+    </root>
+  </pfs-image>
+'''
+
+
+def _xml_inner_dir(plan, d, depth):
+    '''A directory of the inner image, with everything in it.'''
+    is_root = d.parent is None
+    offset, size = plan.meta_dirs[d.inode - FIRST_DIR_INODE]
+    pad = " " * (depth * 2)
+    imode = FLAGS_DATA if is_root else FLAGS_TABLE
+    mode = "" if is_root else f' mode="{MODE_DIR:#06x}"'
+    subdirs = "".join(_xml_inner_dir(plan, sub, depth + 1) for sub in d.subdirs)
+    files = "".join(f'{pad}  <file plain="{f.size}" poffset="{f.logical_offset}" '
+                    f'imode="{f.inode_flags:#010x}" inode="{f.inode}" '
+                    f'name="{_xml_escape(f.name)}"/>\n' for f in d.files)
+    return (f'{pad}<dir plain="{size}" poffset="{offset}" links="{d.nlink}"{mode} '
+            f'imode="{imode:#010x}" inode="{d.inode}" name="{_xml_escape(d.name)}">\n'
+            f"{subdirs}{files}{pad}</dir>\n")
+
+
+def _xml_inner_image(plan, cnt_offset):
+    meta_size = plan.metadata_blocks * BLOCK
+    imode = f"{FLAGS_TABLE:#010x}"
     root_at, root_len = plan.meta_super_root
-    x.append(f'    <root plain="{root_len}" poffset="{root_at}" links="1" '
-             f'imode="{FLAGS_TABLE:#010x}" inode="0" name="">\n')
-    for (name, inode, kind), span in zip(SUPER_ROOT_DIRENTS,
-                                         (plan.meta_flt, plan.meta_flt_apr, plan.meta_afid)):
-        x.append(f'      <file plain="{span[1]}" poffset="{span[0]}" '
-                 f'imode="{FLAGS_TABLE:#010x}" inode="{inode}" name="{e(name)}"/>\n')
+    tables = "".join(
+        f'      <file plain="{size}" poffset="{at}" imode="{imode}" inode="{inode}" name="{name}"/>\n'
+        for (name, inode, _), (at, size) in zip(
+            SUPER_ROOT_DIRENTS, (plan.meta_flt, plan.meta_flt_apr, plan.meta_afid)))
+    return f'''\
+  <nested-image version="2" readonly="true" offset="0">
+    <sblock ignore-case="true" index-size="32" blocks="1" backups="0">
+      <image-size block-size="{BLOCK}" num="{cnt_offset // BLOCK}">0x{cnt_offset:016x}</image-size>
+      <super-inode blocks="1" inodes="{4 + len(plan.dirs) + len(plan.files)}" root="0">
+        <inode size="{BLOCK}" links="1" mode="0x0000" imode="{imode}" \
+index="{plan.meta_base // BLOCK}"/>
+      </super-inode>
+    </sblock>
+    <metadata size="{meta_size}" plain="{meta_size}" \
+comp="0% ({plan.metadata_blocks}/{plan.metadata_blocks})" offset="{plan.meta_base}" \
+poffset="{plan.meta_base}" afid="0"/>
+    <root plain="{root_len}" poffset="{root_at}" links="1" imode="{imode}" inode="0" name="">
+{tables}{_xml_inner_dir(plan, plan.dirs[0], 3)}    </root>
+  </nested-image>
+'''
 
-    files_by_inode = {f.inode: f for f in plan.files}
 
-    def inner_dir(index, depth):
-        d = plan.dirs[index]
-        offset, size = plan.meta_dirs[index]
-        pad = " " * (depth * 2)
-        imode = FLAGS_DATA if index == 0 else FLAGS_TABLE
-        mode = "" if index == 0 else f' mode="{MODE_DIR:#06x}"'
-        x.append(f'{pad}<dir plain="{size}" poffset="{offset}" links="{d.nlink}"{mode} '
-                 f'imode="{imode:#010x}" inode="{d.inode}" name="{e(d.name)}">\n')
-        for name, inode, kind in d.dirents:
-            if kind == DIRENT_DIR:
-                inner_dir(inode - 4, depth + 1)
-            elif kind == DIRENT_FILE:
-                f = files_by_inode[inode]
-                x.append(f'{pad}  <file plain="{f.size}" poffset="{f.logical_offset}" '
-                         f'imode="{f.inode_flags:#010x}" inode="{f.inode}" '
-                         f'name="{e(name)}"/>\n')
-        x.append(f"{pad}</dir>\n")
-
-    inner_dir(0, 3)
-    x.append("    </root>\n")
-    x.append("  </nested-image>\n")
-    x.append("</package-configuration>\n")
-    return "".join(x).encode("utf-8")
+def pfsimage_xml(plan, cnt, playgo, lay, content_id, content_type, param, content_version, seed,
+                 game_digest, icv, naps_len):
+    '''pfsimage.xml: the manifest of everything in the package.'''
+    outer_size = lay.ndblock * BLOCK
+    cnt_offset = BLOCK + outer_size
+    package_size = cnt_offset + cnt.container_size
+    return "".join((
+        '<?xml version="1.0" encoding="utf-8"?>\n',
+        '<package-configuration version="1.0" type="package-info">\n',
+        _xml_package(cnt, content_id, content_type, param, content_version, package_size,
+                     game_digest),
+        _xml_container(cnt, cnt_offset, package_size, outer_size, seed, game_digest),
+        _xml_chunkinfo(len(playgo.chunk_dat), content_id, content_type, cnt_offset),
+        _xml_outer_image(plan, lay, outer_size, seed, icv, naps_len),
+        _xml_inner_image(plan, cnt_offset),
+        "</package-configuration>\n",
+    )).encode("utf-8")
 
 
 def store_zip(members, date):
@@ -2267,22 +2136,7 @@ def store_zip(members, date):
 # Building the PKG
 ###############################################################################
 
-def mount_files(plan, blocks):
-    '''The (path, offset in the package, size) of each file, as stored.'''
-    extents = {}
-    for b in blocks:
-        if b.owner >= 0:
-            lo, hi = extents.get(b.owner, (b.stored_at, 0))
-            extents[b.owner] = (min(lo, b.stored_at), max(hi, b.stored_at + b.len))
-    files = []
-    for afid, f in enumerate(plan.afid_order):
-        if afid in extents:
-            lo, hi = extents[afid]
-        else:
-            lo = hi = next((b.stored_at for b in blocks
-                            if b.logical >= f.logical_offset), plan.mount_size)
-        files.append((f.path, BLOCK + lo, hi - lo))
-    return files
+
 
 
 class PkgBuilder:
@@ -2322,12 +2176,12 @@ class PkgBuilder:
     def _extras(self, content_id):
         '''The optional entries of the container, as it wants them.'''
         content_type = 0x21 if self.proj.volume_type == "prospero_ac" else 0x20
-        extras = [(entry_id, name, self._small(path), None)
-                  for entry_id, path, name in CNT_PRESENTATION if self._small(path)]
-        extras += [(entry_id, name, self._small(path), key)
-                   for entry_id, path, name, key in CNT_PROTECTED if self._small(path)]
+        extras = [(entry_id, name, data, None)
+                  for entry_id, path, name in CNT_PRESENTATION if (data := self._small(path))]
+        extras += [(entry_id, name, data, key)
+                   for entry_id, path, name, key in CNT_PROTECTED if (data := self._small(path))]
         extras += [
-            (0x0400, "license.dat", license_dat(content_id, content_type=content_type), 3),
+            (0x0400, "license.dat", license_dat(content_id, content_type), 3),
             (0x0401, "license.info", license_info(content_id, content_type), 4),
             (CNT_PLAYGO_SCENARIO_JSON, "playgo-scenario.json", playgo_scenario_json(), None),
         ]
@@ -2411,11 +2265,9 @@ class PkgBuilder:
 
         log("Writing the layout")
         digests = list(block_digests)
-        for index, digest, block in outer_metadata_blocks(lay, naps, block_digests, seed,
-                                                          plan.mount_size):
-            if index == lay.superblock_block:
-                game_digest = digest
-                superblock = block
+        outer_blocks = outer_metadata_blocks(lay, naps, block_digests, seed, plan.mount_size)
+        game_digest, superblock = outer_blocks[lay.naps_blocks]
+        for digest, block in outer_blocks:
             digests.append(digest)
             crcs.append(crc32c(block))
             out.write(block)
@@ -2428,7 +2280,7 @@ class PkgBuilder:
         out.write(fih)
 
         log("Writing the container")
-        playgo = PlayGo(content_id, mount_files(plan, blocks), cnt_offset)
+        playgo = PlayGo(content_id, [f.path for f in plan.files], cnt_offset)
         content_type, content_flags = content_class(proj.volume_type, param)
         cnt = Container(content_id, proj.passcode, param_json, self._small("sce_sys/icon0.png"),
                         self._small("sce_sys/icon0.dds"), self._extras(content_id), playgo,
@@ -2443,8 +2295,8 @@ class PkgBuilder:
                                game_digest)
         meta_300 = naps_meta_300(plan.mount_size)
         manifest = pfsimage_xml(plan, cnt, playgo, lay, content_id, content_type, param,
-                                content_version, cnt_offset, outer_size, seed, game_digest,
-                                superblock_icv(superblock), len(naps))
+                                content_version, seed, game_digest, superblock_icv(superblock),
+                                len(naps))
         out.write(store_zip((
             ("common/etc/naps_meta_18.dat", meta_18),
             ("common/etc/naps_meta_300.dat", meta_300),

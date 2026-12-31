@@ -44,7 +44,7 @@ ET_EXEC, ET_DYN, ET_SCE_EXEC = 2, 3, 0xFE00
 ET_SCE_EXEC_ASLR, ET_SCE_DYNAMIC = 0xFE10, 0xFE18
 EM_X86_64 = 62
 
-PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_NOTE, PT_TLS = 1, 2, 3, 4, 7
+PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_TLS = 1, 2, 3, 7
 PT_GNU_EH_FRAME = 0x6474E550
 PT_SCE_DYNLIBDATA = 0x61000000
 PT_SCE_PROCPARAM = 0x61000001
@@ -54,9 +54,9 @@ PT_SCE_COMMENT = 0x6FFFFF00
 PT_SCE_VERSION = 0x6FFFFF01
 PF_X, PF_W, PF_R = 1, 2, 4
 
-DT_NULL, DT_NEEDED, DT_PLTRELSZ, DT_PLTGOT, DT_HASH, DT_STRTAB, DT_SYMTAB = range(7)
-DT_RELA, DT_RELASZ, DT_RELAENT, DT_STRSZ, DT_SYMENT, DT_INIT, DT_FINI, DT_SONAME = range(7, 15)
-DT_PLTREL, DT_DEBUG, DT_TEXTREL, DT_JMPREL, DT_FLAGS = 20, 21, 22, 23, 30
+DT_NULL, DT_NEEDED, DT_PLTGOT, DT_RELA = 0, 1, 3, 7
+DT_INIT, DT_FINI, DT_SONAME = 12, 13, 14
+DT_DEBUG, DT_TEXTREL, DT_FLAGS = 21, 22, 30
 DF_TEXTREL = 4
 DT_SCE_EXPORT_LIB_ATTR = 0x61000017
 DT_SCE_HASHSZ = 0x6100003D
@@ -153,6 +153,8 @@ AUTH_INFO = struct.pack("<17Q", 0,
                         0x4000400080000000, 0x8000000000000000, 0x0800000000000000, 0xF0000000FFFF4000,
                         *[0] * 8)
 
+Ehdr = namedtuple("Ehdr", "ident type machine version entry phoff shoff flags ehsize phentsize phnum "
+                          "shentsize shnum shstrndx")
 Phdr = namedtuple("Phdr", "type flags offset vaddr paddr filesz memsz align")
 Section = namedtuple("Section", "name type flags addr size data")
 
@@ -183,22 +185,22 @@ def cstr(blob, offset):
     return blob[offset:blob.index(b"\0", offset)].decode()
 
 
-def elf_type(elf):
-    return struct.unpack_from("<H", elf, 16)[0]
+def elf_header(elf):
+    return Ehdr(*EHDR.unpack_from(elf))
 
 
 def program_headers(elf):
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
-    phnum = struct.unpack_from("<H", elf, 56)[0]
-    return [Phdr(*PHDR.unpack_from(elf, phoff + i * PHDR.size)) for i in range(phnum)]
+    ehdr = elf_header(elf)
+    return [Phdr(*PHDR.unpack_from(elf, ehdr.phoff + i * PHDR.size)) for i in range(ehdr.phnum)]
 
 
 def linked_kind(elf):
     '''"executable", "prx" or "static" for what main.script, prx.script or static.script made, None for other files.'''
-    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF" or elf_type(elf) not in (ET_EXEC, ET_DYN):
+    if len(elf) < EHDR.size or elf[:4] != b"\x7fELF":
         return None
-    types = {p.type for p in program_headers(elf)}
-    if elf_type(elf) == ET_EXEC:
+    type_ = elf_header(elf).type
+    types = {p.type for p in program_headers(elf)} if type_ in (ET_EXEC, ET_DYN) else ()
+    if type_ == ET_EXEC:
         return "static" if PT_SCE_PROCPARAM in types and PT_DYNAMIC not in types else None
     if PT_SCE_PROCPARAM in types:
         return "executable"
@@ -206,12 +208,11 @@ def linked_kind(elf):
 
 
 def section_list(elf):
-    shoff = struct.unpack_from("<Q", elf, 40)[0]
-    shnum, shstrndx = struct.unpack_from("<HH", elf, 60)
-    if not shoff or not shnum:
+    ehdr = elf_header(elf)
+    if not ehdr.shoff or not ehdr.shnum:
         return []
-    headers = [SHDR.unpack_from(elf, shoff + i * SHDR.size) for i in range(shnum)]
-    names = headers[shstrndx][4]
+    headers = [SHDR.unpack_from(elf, ehdr.shoff + i * SHDR.size) for i in range(ehdr.shnum)]
+    names = headers[ehdr.shstrndx][4]
     return [Section(cstr(elf, names + name), type_, flags, addr, size, elf[offset:offset + size])
             for name, type_, flags, addr, offset, size, *_ in headers]
 
@@ -241,7 +242,7 @@ def read_stub(soname, stub_dirs):
                 continue
             with open(path, "rb") as f:
                 stub = f.read()
-            if stub[:4] == b"\x7fELF" and elf_type(stub) == ET_DYN:  # not a signed X.sprx
+            if stub[:4] == b"\x7fELF" and elf_header(stub).type == ET_DYN:  # not a signed X.sprx
                 return read_sections(stub)
     die(f"no stub for {soname} ({' or '.join(filenames)}) in {', '.join(stub_dirs)}")
 
@@ -362,16 +363,19 @@ class Strings:
         return self.offsets[text]
 
 
+Table = namedtuple("Table", "at size")
+
+
 class Tables:
     '''The tables for the loader, one after the other.'''
 
-    def __init__(self, data=b""):
+    def __init__(self, data):
         self.data = bytearray(data)
 
     def add(self, blob, alignment=8):
         self.data += bytes(align(len(self.data), alignment) - len(self.data))
         self.data += blob
-        return len(self.data) - len(blob)
+        return Table(len(self.data) - len(blob), len(blob))
 
 
 class Program:
@@ -380,7 +384,7 @@ class Program:
     def __init__(self, elf, stub_dirs, main_exports):
         self.image = bytearray(elf)
         self.phdrs = program_headers(elf)
-        self.entry = struct.unpack_from("<Q", elf, 24)[0]
+        self.entry = elf_header(elf).entry
         self.prx = linked_kind(elf) == "prx"
         self.sections = read_sections(elf)
         self.tags = dict(DYN.iter_unpack(self.sections[".dynamic"].data))
@@ -582,10 +586,50 @@ def segments(prog, dynamic_at, dynamic_size, dynlib_at, dynlib_size):
     return phdrs
 
 
-def elf_header(abi_version, prx, entry, phnum):
+def pack_headers(abi_version, prog, phdrs):
+    '''The ELF header and the program headers of the converted file.'''
     ident = struct.pack("<4s5B7x", b"\x7fELF", 2, 1, 1, 9, abi_version)  # 64-bit, little endian, FreeBSD
-    return EHDR.pack(ident, ET_SCE_DYNAMIC if prx else ET_SCE_EXEC_ASLR, EM_X86_64, 1, entry, EHDR.size, 0, 0,
-                     EHDR.size, PHDR.size, phnum, 0, 0, 0)
+    ehdr = Ehdr(ident, ET_SCE_DYNAMIC if prog.prx else ET_SCE_EXEC_ASLR, EM_X86_64, 1, prog.entry, EHDR.size,
+                0, 0, EHDR.size, PHDR.size, len(phdrs), 0, 0, 0)
+    return EHDR.pack(*ehdr) + b"".join(PHDR.pack(*p) for p in phdrs)
+
+
+def module_tags(prog, strings, name, filename):
+    '''The tags with the names of the modules and libraries that are imported and exported.'''
+    tags = [(DT_NEEDED, strings.add(m.file + ".prx")) for m in prog.modules]
+    for m in prog.modules:  # name, version 1.1, id
+        tags.append((DT_SCE_NEEDED_MODULE, strings.add(m.name) | 0x0101 << 32 | (m.index + 1) << 48))
+    if prog.prx or any(prog.symbols[i].defined for i in prog.kept):  # name, version 1, id 0
+        tags += [
+            (DT_SCE_EXPORT_LIB, strings.add(name) | 1 << 32),
+            (DT_SCE_EXPORT_LIB_ATTR, 1),
+        ]
+    for library_id, (_, library) in enumerate(prog.libraries, 1):
+        tags += [
+            (DT_SCE_IMPORT_LIB, strings.add(library) | 1 << 32 | library_id << 48),
+            (DT_SCE_IMPORT_LIB_ATTR, 9 | library_id << 48),
+        ]
+    return tags + [
+        (DT_SCE_FINGERPRINT, 0),
+        (DT_SCE_ORIGINAL_FILENAME, strings.add(filename)),
+        (DT_SCE_MODULE_INFO, strings.add(name) | 0x0101 << 32),
+        (DT_SCE_MODULE_ATTR, 0),
+    ]
+
+
+def write_elf(prog, tables, dynamic):
+    '''The file up to the end of the data, then the tables.'''
+    data = prog.phdrs[DATA]
+    data_end = data.offset + data.filesz
+    tables_at = align(data_end, 16)
+    out = prog.image[:data_end].ljust(tables_at, b"\0") + tables.data
+
+    phdrs = segments(prog, tables_at + dynamic.at, dynamic.size, tables_at, len(tables.data))
+    headers_size = EHDR.size + PHDR.size * max(len(phdrs), len(prog.phdrs))
+    if headers_size > prog.phdrs[TEXT].offset:
+        die("no room for the program headers before .text")
+    out[:headers_size] = pack_headers(0, prog, phdrs).ljust(headers_size, b"\0")
+    return bytes(out)
 
 
 def convert(elf, stub_dirs, output, main_exports=None):
@@ -598,42 +642,37 @@ def convert(elf, stub_dirs, output, main_exports=None):
     prog = Program(elf, stub_dirs, main_exports)
     rela = prog.relocations(".rela.dyn")
     jmprel = prog.relocations(".rela.plt")
-
-    strings = Strings()
-    for m in prog.modules:
-        strings.add(m.file + ".prx")
-    for m in prog.modules:
-        strings.add(m.name)
-    for _, name in prog.libraries:
-        strings.add(name)
     filename = prog.filename(output)
-    module_name = strings.add(filename.split(".", 1)[0] if prx else MAIN_MODULE)
-    original_filename = strings.add(filename)
+    name = filename.split(".", 1)[0] if prx else MAIN_MODULE
+
+    # All strings are added before the string table is
+    strings = Strings()
+    for text in (*(m.file + ".prx" for m in prog.modules), *(m.name for m in prog.modules),
+                 *(library for _, library in prog.libraries), name, filename):
+        strings.add(text)
     dynsym = symbol_table(prog, strings)
-    hashtab = sysv_hash(len(dynsym) // SYM.size)
 
     # The tags have offsets into these tables, not addresses
     tables = Tables(FINGERPRINT)
-    strtab_at = tables.add(strings.data, 1)
-    symtab_at = tables.add(dynsym)
-    jmprel_at = tables.add(jmprel)
-    rela_at = tables.add(rela)
-    hash_at = tables.add(hashtab)
-
+    strtab = tables.add(strings.data, 1)
+    symtab = tables.add(dynsym)
+    jmprel = tables.add(jmprel)
+    rela = tables.add(rela)
+    hashtab = tables.add(sysv_hash(symtab.size // SYM.size))
     tags = [
-        (DT_SCE_HASH, hash_at),
-        (DT_SCE_HASHSZ, len(hashtab)),
-        (DT_SCE_STRTAB, strtab_at),
-        (DT_SCE_STRSZ, len(strings.data)),
-        (DT_SCE_SYMTAB, symtab_at),
-        (DT_SCE_SYMTABSZ, len(dynsym)),
+        (DT_SCE_HASH, hashtab.at),
+        (DT_SCE_HASHSZ, hashtab.size),
+        (DT_SCE_STRTAB, strtab.at),
+        (DT_SCE_STRSZ, strtab.size),
+        (DT_SCE_SYMTAB, symtab.at),
+        (DT_SCE_SYMTABSZ, symtab.size),
         (DT_SCE_SYMENT, SYM.size),
-        (DT_SCE_RELA, rela_at),
-        (DT_SCE_RELASZ, len(rela)),
+        (DT_SCE_RELA, rela.at),
+        (DT_SCE_RELASZ, rela.size),
         (DT_SCE_RELAENT, RELA.size),
         (DT_SCE_PLTGOT, prog.got()),
-        (DT_SCE_JMPREL, jmprel_at),
-        (DT_SCE_PLTRELSZ, len(jmprel)),
+        (DT_SCE_JMPREL, jmprel.at),
+        (DT_SCE_PLTRELSZ, jmprel.size),
         (DT_SCE_PLTREL, DT_RELA),
         *prog.init_fini(),
         (DT_DEBUG, 0),
@@ -641,42 +680,10 @@ def convert(elf, stub_dirs, output, main_exports=None):
     if not prx:
         tags.append((DT_TEXTREL, 0))
     tags.append((DT_FLAGS, 0 if prx else DF_TEXTREL))
-    for m in prog.modules:
-        tags.append((DT_NEEDED, strings.add(m.file + ".prx")))
-    for m in prog.modules:  # name, version 1.1, id
-        tags.append((DT_SCE_NEEDED_MODULE, strings.add(m.name) | 0x0101 << 32 | (m.index + 1) << 48))
-    if prx or any(prog.symbols[i].defined for i in prog.kept):  # name, version 1, id 0
-        tags += [
-            (DT_SCE_EXPORT_LIB, module_name | 1 << 32),
-            (DT_SCE_EXPORT_LIB_ATTR, 1),
-        ]
-    for library_id, (_, name) in enumerate(prog.libraries, 1):
-        tags += [
-            (DT_SCE_IMPORT_LIB, strings.add(name) | 1 << 32 | library_id << 48),
-            (DT_SCE_IMPORT_LIB_ATTR, 9 | library_id << 48),
-        ]
-    tags += [
-        (DT_SCE_FINGERPRINT, 0),
-        (DT_SCE_ORIGINAL_FILENAME, original_filename),
-        (DT_SCE_MODULE_INFO, module_name | 0x0101 << 32),
-        (DT_SCE_MODULE_ATTR, 0),
-        (DT_NULL, 0),
-    ]
-    dynamic = b"".join(DYN.pack(*t) for t in tags)
-    dynamic_at = tables.add(dynamic, 16)
-
-    # The file up to the end of the data, then the tables
-    data_end = phdrs[DATA].offset + phdrs[DATA].filesz
-    tables_at = align(data_end, 16)
-    out = prog.image[:data_end].ljust(tables_at, b"\0") + tables.data
-
-    new_phdrs = segments(prog, tables_at + dynamic_at, len(dynamic), tables_at, len(tables.data))
-    headers_size = EHDR.size + PHDR.size * max(len(new_phdrs), len(phdrs))
-    if headers_size > phdrs[TEXT].offset:
-        die("no room for the program headers before .text")
-    headers = elf_header(0, prx, prog.entry, len(new_phdrs)) + b"".join(PHDR.pack(*p) for p in new_phdrs)
-    out[:headers_size] = headers.ljust(headers_size, b"\0")
-    return bytes(out)
+    tags += module_tags(prog, strings, name, filename)
+    tags.append((DT_NULL, 0))
+    dynamic = tables.add(b"".join(DYN.pack(*t) for t in tags), 16)
+    return write_elf(prog, tables, dynamic)
 
 
 class ElfError(Exception):
@@ -688,24 +695,22 @@ def read_headers(elf):
     '''The headers of a converted file, as bytes without section headers, and its program headers.'''
     if elf[:4] != b"\x7fELF":
         raise ElfError("Invalid magic.")
-    ident, type_, machine, version, entry, phoff, shoff, flags, ehsize, phentsize, phnum, shentsize, _, shstrndx = \
-        EHDR.unpack(elf[:EHDR.size])
-    if ident[4:6] != b"\2\1":
+    ehdr = elf_header(elf)
+    if ehdr.ident[4:6] != b"\2\1":
         raise ElfError("Unsupported class or data encoding.")
-    if machine != EM_X86_64 or version != 1:
+    if ehdr.machine != EM_X86_64 or ehdr.version != 1:
         raise ElfError("Unsupported machine type or version.")
-    if phentsize != PHDR.size or shentsize not in (0, SHDR.size):
+    if ehdr.phentsize != PHDR.size or ehdr.shentsize not in (0, SHDR.size):
         raise ElfError("Unsupported header entry size.")
-    if type_ not in (ET_EXEC, ET_SCE_EXEC, ET_SCE_EXEC_ASLR, ET_SCE_DYNAMIC):
+    if ehdr.type not in (ET_EXEC, ET_SCE_EXEC, ET_SCE_EXEC_ASLR, ET_SCE_DYNAMIC):
         raise ElfError("Unsupported type.")
 
-    offsets = [phoff + i * PHDR.size for i in range(phnum)]
-    phdrs = [Phdr(*PHDR.unpack(elf[i:i + PHDR.size])) for i in offsets]
-    ident = ident[:6] + b"\1" + ident[7:9] + bytes(6) + ident[15:]
-    headers = bytearray(align(max(ehsize, phoff + PHDR.size * phnum), 16))
-    headers[:EHDR.size] = EHDR.pack(ident, type_, machine, version, entry, phoff, shoff, flags,
-                                    ehsize, phentsize, phnum, shentsize, 0, shstrndx)
-    headers[phoff:phoff + PHDR.size * phnum] = b"".join(PHDR.pack(*p) for p in phdrs)
+    phdrs = program_headers(elf)
+    ident = ehdr.ident[:6] + b"\1" + ehdr.ident[7:9] + bytes(6) + ehdr.ident[15:]
+    phdrs_end = ehdr.phoff + PHDR.size * ehdr.phnum
+    headers = bytearray(align(max(ehdr.ehsize, phdrs_end), 16))
+    headers[:EHDR.size] = EHDR.pack(*ehdr._replace(ident=ident, shnum=0))
+    headers[ehdr.phoff:phdrs_end] = b"".join(PHDR.pack(*p) for p in phdrs)
     return bytes(headers), phdrs
 
 
@@ -752,13 +757,13 @@ def fake_sign(elf, headers, phdrs, paid, ptype, app_version, fw_version, auth_in
 
 def static_executable(elf):
     '''A static executable is loaded as it was linked. This only leaves out program headers that are empty.'''
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
+    ehdr = elf_header(elf)
     phdrs = program_headers(elf)
     used = [p for p in phdrs if p.memsz or p.type == PT_SCE_PROCPARAM]
     out = bytearray(elf)
-    out[phoff:phoff + PHDR.size * len(phdrs)] = \
+    out[ehdr.phoff:ehdr.phoff + PHDR.size * len(phdrs)] = \
         b"".join(PHDR.pack(*p) for p in used).ljust(PHDR.size * len(phdrs), b"\0")
-    struct.pack_into("<H", out, 56, len(used))
+    out[:EHDR.size] = EHDR.pack(*ehdr._replace(phnum=len(used)))
     return bytes(out)
 
 
@@ -845,23 +850,22 @@ def main():
     with open(args.input, "rb") as f:
         elf = f.read()
 
-    if linked_kind(elf) == "static":
+    kind = linked_kind(elf)
+    if kind == "static":
         elf = static_executable(elf)
-        if args.elf:
-            with open(args.elf, "wb") as f:
-                f.write(elf)
-    elif linked_kind(elf):
+    elif kind:
         target = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "orbis")
         stub_dirs = args.stub_dirs + [os.path.dirname(os.path.abspath(args.input)),
                                       os.path.join(target, "lib"),
                                       os.path.join(target, "user", "local", "lib")]
         main_exports = executable_exports(args.main, stub_dirs) if args.main else None
         elf = convert(elf, stub_dirs, args.output, main_exports)
-        if args.elf:
-            with open(args.elf, "wb") as f:
-                f.write(elf)
-    elif len(elf) >= EHDR.size and elf[:4] == b"\x7fELF" and elf_type(elf) in (ET_EXEC, ET_DYN):
+    elif len(elf) >= EHDR.size and elf[:4] == b"\x7fELF" and elf_header(elf).type in (ET_EXEC, ET_DYN):
         die(f"{args.input}: not linked with main.script, prx.script or static.script")
+
+    if kind and args.elf:
+        with open(args.elf, "wb") as f:
+            f.write(elf)
 
     try:
         headers, phdrs = read_headers(elf)
