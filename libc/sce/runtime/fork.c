@@ -33,8 +33,6 @@ pid_t __sys_fork(void);
 pid_t __thr_fork(void) __attribute__((weak));
 
 
-#ifdef __PROSPERO__
-
 // The PS5 crashes when a child process unmaps direct memory of its parent, which it
 // also does when it exits. So keep the child from getting any; if it uses that
 // memory, only the child crashes. sceKernelVirtualQuery() does not show all of it.
@@ -42,8 +40,12 @@ pid_t __thr_fork(void) __attribute__((weak));
 // The same goes for a read-only page that libSceSystemService shares with processes of
 // the system. The kernel does not tell what is shared, but memory of the program itself
 // has no more than two references.
+//
+// The PS4 crashes when a file is unmapped that was mapped during fork(), once the child
+// has ended. The parent also unmaps it when it exits. So keep mapped files from the
+// child; if it uses them, only the child crashes.
 static int
-keep_direct_memory(void) {
+keep_memory(void) {
   int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, getpid()};
   struct kinfo_vmentry *kve;
   size_t size, len;
@@ -67,9 +69,13 @@ keep_direct_memory(void) {
     if(kve->kve_structsize <= 0) {
       break;
     }
+#ifdef __ORBIS__
+    if(kve->kve_type == KVME_TYPE_VNODE) {
+#else
     if(kve->kve_type == KVME_TYPE_DEVICE ||
        (kve->kve_type == KVME_TYPE_DEFAULT && kve->kve_protection == KVME_PROT_READ &&
         kve->kve_ref_count > 2)) {
+#endif
       error = minherit((void*)kve->kve_start, kve->kve_end - kve->kve_start,
                        INHERIT_NONE);
     }
@@ -78,8 +84,6 @@ keep_direct_memory(void) {
 
   return error;
 }
-
-#endif
 
 
 // A child process must reset its budget before it can do much else.
@@ -97,12 +101,10 @@ _Fork(void) {
   if(__sce_heap()->prefork_pages()) {
     return -1;
   }
-#ifdef __PROSPERO__
-  if(keep_direct_memory()) {
+  if(keep_memory()) {
     __sce_heap()->postfork_pages();
     return -1;
   }
-#endif
   if(!(pid=__sys_fork())) {
     syscall(SYS_budget_set, 0);
   }

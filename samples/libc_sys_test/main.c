@@ -1493,6 +1493,39 @@ test_processes(void) {
 }
 
 
+// The PS4 crashes here if the child gets the mapped file
+static int
+test_fork_mmap(void) {
+  size_t size = 1 << 20;
+  char path[1024];
+  int status;
+  pid_t pid;
+  char *p;
+  int fd;
+
+  snprintf(path, sizeof(path), "%s/forkmap", dir);
+  CHECK((fd=open(path, O_CREAT | O_EXCL | O_RDWR, 0600)) >= 0);
+  CHECK(!ftruncate(fd, size));
+  CHECK(pwrite(fd, "x", 1, 70000) == 1);
+  CHECK((p=mmap(0, size, PROT_READ, MAP_PRIVATE, fd, 0)) != MAP_FAILED);
+  CHECK(!close(fd));
+  CHECK(p[70000] == 'x');
+
+  CHECK((pid=fork()) >= 0);
+  if(!pid) {
+    _exit(0);
+  }
+  CHECK(waitpid(pid, &status, 0) == pid);
+  CHECK(WIFEXITED(status) && !WEXITSTATUS(status));
+
+  CHECK(p[70000] == 'x');
+  CHECK(!munmap(p, size));
+  CHECK(!unlink(path));
+
+  return 0;
+}
+
+
 // A script started without arguments, not even its own name. There is no shell to
 // run it.
 static int
@@ -1853,6 +1886,7 @@ main(int argc, char **argv) {
   run("thread names", test_thread_names);
   run("backtrace", test_backtrace);
   run("processes", test_processes);
+  run("fork with a mapped file", test_fork_mmap);
   run("spawn", test_spawn);
 
   run("signals", test_signals);
